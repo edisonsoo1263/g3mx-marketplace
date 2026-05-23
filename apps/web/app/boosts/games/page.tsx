@@ -116,13 +116,10 @@ export default function MainBoostsPage() {
       <Navbar />
       <main>
         <section
-          className="max-w-7xl px-4 sm:px-6 lg:px-8 pt-6 md:pt-10"
+          className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-6 md:pt-10"
           aria-labelledby="browse-heading"
         >
           <header className="mb-6">
-            <div className="text-[10px] font-mono uppercase tracking-[0.3em] text-[var(--color-neon-cyan)] mb-2">
-              G3MX Boosts
-            </div>
             <h1
               id="browse-heading"
               className="font-display text-3xl md:text-4xl font-black text-white"
@@ -143,7 +140,7 @@ export default function MainBoostsPage() {
 
         {/* Games grid — max 5 per row at xl */}
         <section
-          className="max-w-7xl px-4 sm:px-6 lg:px-8 pb-16"
+          className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pb-16"
           aria-label="All games"
         >
           {loading ? (
