@@ -116,7 +116,7 @@ export default function MainBoostsPage() {
       <Navbar />
       <main>
         <section
-          className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-6 md:pt-10"
+          className="max-w-7xl px-4 sm:px-6 lg:px-8 pt-6 md:pt-10"
           aria-labelledby="browse-heading"
         >
           <header className="mb-6">
@@ -143,7 +143,7 @@ export default function MainBoostsPage() {
 
         {/* Games grid — max 5 per row at xl */}
         <section
-          className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pb-16"
+          className="max-w-7xl px-4 sm:px-6 lg:px-8 pb-16"
           aria-label="All games"
         >
           {loading ? (
