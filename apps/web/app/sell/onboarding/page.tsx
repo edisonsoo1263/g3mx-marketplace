@@ -15,9 +15,9 @@ export default function SellerOnboardingPage() {
   return (
     <>
       <Navbar />
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 py-10 md:py-14 space-y-8">
+      <main className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-10 md:py-14 space-y-8">
         <Link
-          href="/boosts"
+          href="/boosts/games"
           className="inline-flex items-center gap-1.5 text-sm text-white/70 hover:text-white transition-colors"
         >
           <ArrowLeft className="size-4" /> Back to marketplace
@@ -34,8 +34,7 @@ export default function SellerOnboardingPage() {
             List your boosting service
           </h1>
           <p className="text-white/70 max-w-2xl">
-            Five quick steps to get your boost live. Your draft auto-saves as you go — close the
-            tab and come back anytime.
+            Fill in the form and hit publish. Your draft auto-saves as you go.
           </p>
         </header>
 

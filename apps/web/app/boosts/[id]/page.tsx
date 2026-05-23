@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import {
@@ -9,6 +9,8 @@ import {
   BadgeCheck,
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   HelpCircle,
   MessageSquare,
@@ -235,57 +237,170 @@ function ProductHeader({
 
 function MediaGallery({ listing }: { listing: BoostListing }) {
   const [activeIndex, setActiveIndex] = useState(0);
-  const slides = 4; // we render the cover backdrop with different framings
+  const covers = listing.coverImages ?? [];
+  // Cap thumbnail strip at 10 even if more were ever stored.
+  const thumbs = covers.slice(0, 10);
+  const useSellerCovers = thumbs.length > 0;
+  const slides = useSellerCovers ? thumbs.length : 4;
+  const safeActive = Math.min(activeIndex, slides - 1);
+  const activeSrc = useSellerCovers ? thumbs[safeActive] : null;
+  const showArrows = slides > 1;
+
+  function go(delta: 1 | -1) {
+    setActiveIndex((i) => {
+      const cur = Math.min(i, slides - 1);
+      // Wrap around so power users can hold the arrow / press ← repeatedly.
+      return (cur + delta + slides) % slides;
+    });
+  }
+
+  // Keyboard navigation — only kicks in when the gallery is mounted.
+  useEffect(() => {
+    if (!showArrows) return;
+    function handler(e: KeyboardEvent) {
+      // Skip when the user is typing in a form field.
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || target?.isContentEditable) {
+        return;
+      }
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        go(1);
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        go(-1);
+      }
+    }
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showArrows, slides]);
 
   return (
     <section>
       <div
         className={cn(
-          "relative aspect-[16/9] rounded-2xl overflow-hidden",
+          "group/gallery relative aspect-[16/9] rounded-2xl overflow-hidden",
           "border border-white/10 bg-[var(--color-bg-deep)]",
         )}
       >
-        <div
-          aria-hidden
-          className="absolute inset-0 transition-transform duration-500"
-          style={{
-            transform: `scale(${1 + activeIndex * 0.05}) translate(${(activeIndex - 1) * 1.5}%, 0)`,
-          }}
-        >
-          <GameBackdrop gameSlug={listing.game} />
-        </div>
-        <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
-        <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between">
+        {useSellerCovers && activeSrc ? (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              key={safeActive}
+              src={activeSrc}
+              alt={`${listing.title} — cover ${safeActive + 1}`}
+              className="absolute inset-0 size-full object-cover transition-opacity duration-300"
+            />
+          </>
+        ) : (
+          <div
+            aria-hidden
+            className="absolute inset-0 transition-transform duration-500"
+            style={{
+              transform: `scale(${1 + safeActive * 0.05}) translate(${(safeActive - 1) * 1.5}%, 0)`,
+            }}
+          >
+            <GameBackdrop gameSlug={listing.game} />
+          </div>
+        )}
+        <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent pointer-events-none" />
+
+        {/* Prev / Next arrows — surface on hover/focus, always on touch. */}
+        {showArrows && (
+          <>
+            <button
+              type="button"
+              onClick={() => go(-1)}
+              aria-label="Previous image"
+              className={cn(
+                "absolute left-3 top-1/2 -translate-y-1/2 z-10",
+                "grid place-items-center size-10 sm:size-11 rounded-full cursor-pointer",
+                "bg-black/55 backdrop-blur-md text-white",
+                "border border-white/15",
+                "shadow-[0_8px_24px_-12px_rgba(0,0,0,0.7)]",
+                "transition-[opacity,background-color,border-color,transform] duration-200",
+                "hover:bg-black/75 hover:border-[var(--color-neon-cyan)]/60 hover:scale-[1.06]",
+                "active:scale-95",
+                "opacity-90 sm:opacity-0 sm:group-hover/gallery:opacity-100 sm:focus-visible:opacity-100",
+                "focus-visible:outline-none focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-[var(--color-neon-cyan)]",
+              )}
+            >
+              <ChevronLeft className="size-5 sm:size-6" />
+            </button>
+            <button
+              type="button"
+              onClick={() => go(1)}
+              aria-label="Next image"
+              className={cn(
+                "absolute right-3 top-1/2 -translate-y-1/2 z-10",
+                "grid place-items-center size-10 sm:size-11 rounded-full cursor-pointer",
+                "bg-black/55 backdrop-blur-md text-white",
+                "border border-white/15",
+                "shadow-[0_8px_24px_-12px_rgba(0,0,0,0.7)]",
+                "transition-[opacity,background-color,border-color,transform] duration-200",
+                "hover:bg-black/75 hover:border-[var(--color-neon-cyan)]/60 hover:scale-[1.06]",
+                "active:scale-95",
+                "opacity-90 sm:opacity-0 sm:group-hover/gallery:opacity-100 sm:focus-visible:opacity-100",
+                "focus-visible:outline-none focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-[var(--color-neon-cyan)]",
+              )}
+            >
+              <ChevronRight className="size-5 sm:size-6" />
+            </button>
+          </>
+        )}
+
+        <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between pointer-events-none">
           <span className="text-[10px] font-mono uppercase tracking-[0.22em] text-white/70">
-            Frame {activeIndex + 1} / {slides}
+            {useSellerCovers ? "Image" : "Frame"} {safeActive + 1} / {slides}
           </span>
           <span className="text-[10px] font-mono uppercase tracking-[0.22em] text-white/55">
             {listing.region} · {listing.queueType}
           </span>
         </div>
       </div>
-      <div className="grid grid-cols-4 gap-2 mt-2">
+      <div
+        className={cn(
+          "grid gap-2 mt-2",
+          slides <= 4
+            ? "grid-cols-4"
+            : slides <= 6
+            ? "grid-cols-6"
+            : "grid-cols-5 sm:grid-cols-10",
+        )}
+      >
         {Array.from({ length: slides }).map((_, i) => (
           <button
             key={i}
             type="button"
-            aria-label={`View frame ${i + 1}`}
+            aria-label={`View ${useSellerCovers ? "image" : "frame"} ${i + 1}`}
             onClick={() => setActiveIndex(i)}
             className={cn(
               "relative aspect-video rounded-lg overflow-hidden cursor-pointer",
               "border transition-[border-color,transform] duration-200",
-              i === activeIndex
+              i === safeActive
                 ? "border-[var(--color-neon-cyan)]"
                 : "border-white/10 hover:border-white/30 hover:-translate-y-0.5",
             )}
           >
-            <div
-              aria-hidden
-              className="absolute inset-0"
-              style={{ transform: `scale(${1 + i * 0.04})` }}
-            >
-              <GameBackdrop gameSlug={listing.game} />
-            </div>
+            {useSellerCovers && thumbs[i] ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={thumbs[i]}
+                alt=""
+                className="absolute inset-0 size-full object-cover"
+              />
+            ) : (
+              <div
+                aria-hidden
+                className="absolute inset-0"
+                style={{ transform: `scale(${1 + i * 0.04})` }}
+              >
+                <GameBackdrop gameSlug={listing.game} />
+              </div>
+            )}
           </button>
         ))}
       </div>

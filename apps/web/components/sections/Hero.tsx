@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { ArrowRight, Zap } from "lucide-react";
+import { ArrowRight, Sparkles, Zap } from "lucide-react";
+import { BorderBeam } from "border-beam";
 import { PixelBadge } from "@/components/ui/PixelBadge";
 import { AnimatedText } from "@/components/ui/AnimatedText";
 import SoftAurora from "@/components/ui/SoftAurora";
 import { games } from "@/lib/data/catalog";
+import { useLocale } from "@/hooks/useLocale";
 
 /**
  * Hero — three-line headline + description + CTAs + supported-titles ticker.
@@ -16,6 +18,7 @@ import { games } from "@/lib/data/catalog";
  * directly so the SoftAurora colors don't wash them out into illegible grey.
  */
 export function Hero() {
+  const { t } = useLocale();
   return (
     <section className="relative overflow-hidden pt-12 md:pt-20 pb-16 md:pb-24 isolate">
       {/* SoftAurora — WebGL band backdrop. Sits behind everything else. */}
@@ -42,7 +45,7 @@ export function Hero() {
           transition={{ duration: 0.5 }}
         >
           <PixelBadge tone="cyan">
-            <Zap className="size-3" /> G3MX is in open beta
+            <Zap className="size-3" /> {t("hero.badge")}
           </PixelBadge>
         </motion.div>
 
@@ -51,21 +54,21 @@ export function Hero() {
           style={{ fontSize: "var(--text-hero)", lineHeight: 0.95 }}
         >
           <AnimatedText as="span" className="block">
-            Level up.
+            {t("hero.line1")}
           </AnimatedText>
           <AnimatedText
             as="span"
             className="block neon-text-cyan"
             stagger={0.06}
           >
-            Trade accounts.
+            {t("hero.line2")}
           </AnimatedText>
           <AnimatedText
             as="span"
             className="block neon-text-magenta"
             stagger={0.06}
           >
-            Top up cheaper.
+            {t("hero.line3")}
           </AnimatedText>
         </h1>
 
@@ -76,10 +79,7 @@ export function Hero() {
           className="mt-6 max-w-2xl text-white/90 leading-relaxed"
           style={{ fontSize: "var(--text-body)" }}
         >
-          The gamified marketplace for boosting, account trading, and in-game
-          top-ups. Pay with crypto or card. Verified boosters, escrow
-          protection, and a leveling system that actually rewards you for
-          showing up.
+          {t("hero.description")}
         </motion.p>
 
         <motion.div
@@ -88,50 +88,58 @@ export function Hero() {
           transition={{ duration: 0.5, delay: 0.55 }}
           className="mt-8 flex flex-col sm:flex-row gap-3"
         >
-          {/* Primary CTA — multi-layered gradient surface with sweep highlight,
-              ring, drop shadow, and inner top-light. Designed to read as a
-              substantial, tactile button rather than the flat default. */}
+          {/* Explore More — solid aqua surface. Background gradient is
+              inlined so styled-jsx scoping can't mask it. Full-width on
+              mobile, content-width on sm+. */}
           <Link
-            href="/boosts"
-            aria-label="Browse boosts"
-            className="hero-cta-primary group relative inline-flex items-center justify-center gap-2.5 h-14 px-8 rounded-full font-display font-semibold text-lg text-white overflow-hidden cursor-pointer select-none tracking-tight will-change-transform"
+            href="/boosts/games"
+            aria-label={t("hero.cta.browse")}
+            className="cta-explore group relative w-full sm:w-auto inline-flex items-center justify-center gap-2.5 h-14 px-8 rounded-full font-display font-bold text-lg cursor-pointer select-none tracking-tight overflow-hidden"
+            style={{
+              background: "linear-gradient(135deg, #00e0c8 0%, #00b8d4 100%)",
+              color: "#04282b",
+              boxShadow:
+                "0 1px 0 0 rgba(255,255,255,0.6) inset," +
+                "0 0 0 1px rgba(0,224,200,0.6)," +
+                "0 12px 28px -10px rgba(0,184,212,0.7)," +
+                "0 22px 48px -16px rgba(0,0,0,0.55)",
+            }}
           >
-            {/* Animated sheen sweep on hover */}
-            <span
-              aria-hidden
-              className="pointer-events-none absolute inset-0 -translate-x-full group-hover:translate-x-full transition-transform duration-[1100ms] ease-[var(--ease-out-expo)]"
-              style={{
-                background:
-                  "linear-gradient(100deg, transparent 30%, rgba(255,255,255,0.45) 50%, transparent 70%)",
-              }}
+            <span aria-hidden className="cta-explore-sheen" />
+            <Zap className="relative size-5" strokeWidth={2.5} />
+            <span className="relative">{t("hero.cta.browse")}</span>
+            <ArrowRight
+              className="relative size-5 transition-transform duration-300 group-hover:translate-x-1"
+              strokeWidth={2.5}
             />
-            {/* Inner top highlight — gives the 3D dome feel */}
-            <span
-              aria-hidden
-              className="pointer-events-none absolute inset-x-2 top-0 h-1/2 rounded-t-full opacity-50"
-              style={{
-                background:
-                  "linear-gradient(to bottom, rgba(255,255,255,0.55) 0%, transparent 100%)",
-              }}
-            />
-            <span className="relative">Browse Boosts</span>
-            <ArrowRight className="relative size-5 transition-transform duration-300 group-hover:translate-x-0.5" />
           </Link>
 
-          {/* Secondary CTA — glassy panel with magenta-tinted hover */}
-          <Link
-            href="/sell/onboarding"
-            aria-label="Sell my account"
-            className="hero-cta-secondary group relative inline-flex items-center justify-center gap-2.5 h-14 px-8 rounded-full font-display font-semibold text-lg text-white cursor-pointer select-none tracking-tight"
+          {/* Browse Now — BorderBeam-wrapped pill. The wrapper takes the
+              full width of its parent on mobile (so the beam doesn't run
+              off into empty space beyond the inner button), and shrinks
+              to content width on sm+ so the two CTAs sit side-by-side. */}
+          <BorderBeam
+            size="md"
+            colorVariant="colorful"
+            theme="dark"
+            strength={0.9}
+            className="hero-cta-aurora-wrap w-full sm:w-auto inline-flex cursor-pointer rounded-full select-none"
           >
-            <span className="relative">Sell My Account</span>
-          </Link>
+            <Link
+              href="/sell/onboarding"
+              aria-label={t("hero.cta.sell")}
+              className="group w-full inline-flex items-center justify-center gap-2.5 h-14 px-8 rounded-full font-display font-bold text-lg cursor-pointer select-none tracking-tight bg-[var(--color-bg-deep)] text-white hover:bg-[var(--color-bg-panel)] transition-colors"
+            >
+              <Sparkles className="size-5" strokeWidth={2.5} />
+              <span>{t("hero.cta.sell")}</span>
+            </Link>
+          </BorderBeam>
         </motion.div>
 
         {/* Supported titles — ticker */}
         <div className="mt-12 md:mt-16 relative">
           <div className="text-xs font-mono uppercase tracking-[0.3em] text-white/80 mb-3">
-            Supported titles
+            {t("hero.supportedTitles")}
           </div>
           <div className="overflow-hidden mask-fade-x">
             <div
@@ -193,93 +201,17 @@ export function Hero() {
           );
         }
 
-        /* Primary CTA — layered gradient surface with neon ring and depth */
-        .hero-cta-primary {
-          background-image: linear-gradient(
-            135deg,
-            #00f0ff 0%,
-            #7c5cff 45%,
-            #ff2bd6 100%
-          );
-          background-size: 200% 200%;
-          background-position: 0% 50%;
-          box-shadow:
-            0 0 0 1px rgba(255, 255, 255, 0.22) inset,
-            0 1px 0 0 rgba(255, 255, 255, 0.45) inset,
-            0 10px 28px -8px rgba(0, 240, 255, 0.55),
-            0 18px 44px -12px rgba(255, 43, 214, 0.45);
-          transition:
-            transform 360ms cubic-bezier(0.16, 1, 0.3, 1),
-            box-shadow 360ms cubic-bezier(0.16, 1, 0.3, 1),
-            background-position 600ms cubic-bezier(0.16, 1, 0.3, 1),
-            filter 360ms cubic-bezier(0.16, 1, 0.3, 1);
-          animation: heroPrimaryBreathe 5.2s ease-in-out infinite;
+        /* Browse Now — the BorderBeam wrapper draws the animated ring. We
+           just nudge the wrapper on hover for the same "lift" feel as the
+           Explore More button. */
+        .hero-cta-aurora-wrap {
+          transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
         }
-        .hero-cta-primary:hover {
+        .hero-cta-aurora-wrap:hover {
           transform: translateY(-2px);
-          background-position: 100% 50%;
-          filter: brightness(1.06) saturate(1.05);
-          box-shadow:
-            0 0 0 1px rgba(255, 255, 255, 0.34) inset,
-            0 1px 0 0 rgba(255, 255, 255, 0.55) inset,
-            0 14px 36px -8px rgba(0, 240, 255, 0.75),
-            0 24px 56px -12px rgba(255, 43, 214, 0.6);
         }
-        .hero-cta-primary:active {
+        .hero-cta-aurora-wrap:active {
           transform: translateY(0) scale(0.985);
-        }
-        .hero-cta-primary:focus-visible {
-          outline: 2px solid #00f0ff;
-          outline-offset: 3px;
-        }
-
-        @keyframes heroPrimaryBreathe {
-          0%,
-          100% {
-            box-shadow:
-              0 0 0 1px rgba(255, 255, 255, 0.22) inset,
-              0 1px 0 0 rgba(255, 255, 255, 0.45) inset,
-              0 10px 28px -8px rgba(0, 240, 255, 0.55),
-              0 18px 44px -12px rgba(255, 43, 214, 0.45);
-          }
-          50% {
-            box-shadow:
-              0 0 0 1px rgba(255, 255, 255, 0.28) inset,
-              0 1px 0 0 rgba(255, 255, 255, 0.5) inset,
-              0 14px 32px -8px rgba(0, 240, 255, 0.7),
-              0 22px 52px -12px rgba(255, 43, 214, 0.55);
-          }
-        }
-
-        /* Secondary CTA — glass panel, magenta-tinted hover */
-        .hero-cta-secondary {
-          background: rgba(8, 8, 14, 0.55);
-          backdrop-filter: blur(10px);
-          -webkit-backdrop-filter: blur(10px);
-          border: 1px solid rgba(255, 255, 255, 0.22);
-          box-shadow:
-            0 1px 0 0 rgba(255, 255, 255, 0.08) inset,
-            0 6px 22px -6px rgba(0, 0, 0, 0.55);
-          transition:
-            transform 280ms cubic-bezier(0.16, 1, 0.3, 1),
-            border-color 280ms ease,
-            background-color 280ms ease,
-            box-shadow 280ms ease;
-        }
-        .hero-cta-secondary:hover {
-          transform: translateY(-2px);
-          border-color: rgba(255, 43, 214, 0.55);
-          background: rgba(14, 10, 22, 0.7);
-          box-shadow:
-            0 1px 0 0 rgba(255, 255, 255, 0.12) inset,
-            0 10px 28px -6px rgba(255, 43, 214, 0.35);
-        }
-        .hero-cta-secondary:active {
-          transform: translateY(0) scale(0.985);
-        }
-        .hero-cta-secondary:focus-visible {
-          outline: 2px solid #ff2bd6;
-          outline-offset: 3px;
         }
       `}</style>
     </section>

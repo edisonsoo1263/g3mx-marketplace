@@ -1,0 +1,29 @@
+# .vercelignore — explicit deploy-time exclusions for Vercel CLI uploads.
+# Belt-and-suspenders alongside .gitignore. Any file matching here is NEVER
+# uploaded by `vercel` / `vercel --prod`, regardless of git tracking state.
+
+# Secrets — never ship to Vercel build context.
+.env
+.env.local
+.env.*.local
+
+# Per-machine state from agent tooling.
+.claude/
+.omc/
+
+# Vercel project link itself (cycles back into the upload otherwise).
+.vercel/
+
+# Local logs / caches.
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+.turbo/
+coverage/
+.nyc_output/
+
+# Hardhat build artifacts — packages/contracts builds on demand, not on Vercel.
+artifacts/
+cache/
+typechain-types/

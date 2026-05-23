@@ -150,7 +150,7 @@ export default function AdminGamesPage() {
       <Navbar />
       <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10 md:py-14 space-y-8">
         <Link
-          href="/boosts"
+          href="/boosts/games"
           className="inline-flex items-center gap-1.5 text-sm text-white/70 hover:text-white transition-colors"
         >
           <ArrowLeft className="size-4" /> Back to marketplace

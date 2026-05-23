@@ -3,7 +3,7 @@
  * Matches the public.games table in supabase/games.sql.
  */
 
-export type GameLocale = "en" | "zh_tw" | "id";
+export type GameLocale = "en" | "zh_tw" | "zh_cn" | "id";
 
 export type GameName = {
   en: string;
@@ -79,7 +79,25 @@ export interface Game {
   slug: string;
   name: GameName;
   publisher: string | null;
+  /**
+   * Legacy TEXT column — kept during the categories migration so existing
+   * helpers (getGameTheme, hero pills, etc.) keep working. New code should
+   * read `category_id` and resolve the full Category via useDbCategories().
+   */
   category: GameCategory;
+  /**
+   * Foreign key into public.categories. Nullable because seeded games may
+   * have been inserted before the categories migration ran. Set by the
+   * backfill in supabase/categories.sql.
+   */
+  category_id: string | null;
+  /**
+   * Live count of rows in public.listings whose `game` column equals this
+   * game's slug. Computed by /api/games at request time — never persisted.
+   * Drives the Boosts grid's "only show games with listings" filter and
+   * the count badge on each game card.
+   */
+  product_count: number;
   platforms: GamePlatform[];
   region_focus: GameRegion[];
   services: GameServices;
@@ -98,6 +116,8 @@ export interface GameInput {
   name: GameName;
   publisher?: string | null;
   category: GameCategory;
+  /** Optional during writes — admin API resolves it from the `category` slug if omitted. */
+  category_id?: string | null;
   platforms: GamePlatform[];
   region_focus?: GameRegion[];
   services: GameServices;

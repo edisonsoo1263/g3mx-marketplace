@@ -1,8 +1,26 @@
 "use client";
 
 import { getSupabase } from "@/lib/supabase/client";
-import type { BoostListing, ServiceType } from "@/lib/data/boostListings";
+import type {
+  BoostListing,
+  ServiceMode,
+} from "@/lib/data/boostListings";
 import type { QueueType, Region } from "@/lib/data/ranks";
+
+/**
+ * Extended `options` jsonb payload — carries the fields we added in v2 of the
+ * seller wizard (multi-game, multi-image, free-form service mode) without
+ * requiring a schema migration. The dedicated columns (`description`,
+ * `cover_image`) are still used for the primary values.
+ */
+interface ListingOptionsRow {
+  offlineMode: boolean;
+  streamSession: boolean;
+  priorityQueue: boolean;
+  games?: string[];
+  extraCoverImages?: string[];
+  mode?: ServiceMode;
+}
 
 interface ListingRow {
   id: string;
@@ -27,17 +45,28 @@ interface ListingRow {
   orders_completed: number;
   rarity: string;
   hot: boolean;
-  options: BoostListing["options"];
+  options: ListingOptionsRow;
   created_at: string;
   updated_at: string;
 }
 
 function rowToListing(row: ListingRow): BoostListing {
+  const opts = row.options ?? ({} as ListingOptionsRow);
+  const coverImages: string[] = [];
+  if (row.cover_image) coverImages.push(row.cover_image);
+  if (Array.isArray(opts.extraCoverImages))
+    coverImages.push(...opts.extraCoverImages);
+  const games =
+    Array.isArray(opts.games) && opts.games.length > 0 ? opts.games : [row.game];
+
   return {
     id: row.id,
     game: row.game,
-    serviceType: row.service_type as ServiceType,
+    games,
+    serviceType: row.service_type,
     title: row.title,
+    description: row.description ?? "",
+    coverImages,
     fromRankId: row.from_rank_id ?? "",
     toRankId: row.to_rank_id ?? "",
     fromIdx: row.from_idx,
@@ -53,21 +82,27 @@ function rowToListing(row: ListingRow): BoostListing {
     ordersCompleted: row.orders_completed,
     rarity: row.rarity as BoostListing["rarity"],
     hot: row.hot,
-    options: row.options,
+    mode: opts.mode ?? "both",
+    options: {
+      offlineMode: !!opts.offlineMode,
+      streamSession: !!opts.streamSession,
+      priorityQueue: !!opts.priorityQueue,
+    },
   };
 }
 
 function listingToRow(
   listing: BoostListing,
 ): Omit<ListingRow, "created_at" | "updated_at"> {
+  const [primaryCover, ...extraCovers] = listing.coverImages ?? [];
   return {
     id: listing.id,
     user_id: listing.boosterAvatarSeed, // Privy user id of the seller
     game: listing.game,
     service_type: listing.serviceType,
     title: listing.title,
-    description: null, // wizard description isn't stored on BoostListing today
-    cover_image: null, // same — base64 covers aren't on the type
+    description: listing.description || null,
+    cover_image: primaryCover ?? null,
     from_idx: listing.fromIdx,
     to_idx: listing.toIdx,
     from_rank_id: listing.fromRankId || null,
@@ -83,7 +118,12 @@ function listingToRow(
     orders_completed: listing.ordersCompleted,
     rarity: listing.rarity,
     hot: listing.hot,
-    options: listing.options,
+    options: {
+      ...listing.options,
+      games: listing.games,
+      extraCoverImages: extraCovers,
+      mode: listing.mode,
+    },
   };
 }
 

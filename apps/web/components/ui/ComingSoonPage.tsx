@@ -1,12 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowRight, Sparkles, Zap } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/sections/Footer";
 import { PixelBadge } from "@/components/ui/PixelBadge";
-import { cn } from "@/lib/utils/cn";
 
 /**
  * Shared placeholder used by all stub product pages (Help, Wallet, Blog, etc.)
@@ -66,17 +65,19 @@ export function ComingSoonPage({
             update wave.
           </p>
           {children}
-          <div className="mt-6">
+          <div className="mt-6 flex justify-center">
             <Link
               href={primaryHref}
-              className={cn(
-                "inline-flex items-center justify-center gap-2 h-11 px-5 rounded-full",
-                "text-sm font-semibold text-[var(--color-text-inverse)] cursor-pointer",
-                "bg-[var(--color-neon-cyan)] hover:brightness-110 active:scale-[0.98]",
-                "transition-[filter,transform] duration-150",
-              )}
+              aria-label={primaryLabel}
+              className="cta-explore group relative inline-flex items-center justify-center gap-2.5 h-14 px-8 rounded-full font-display font-bold text-lg cursor-pointer select-none tracking-tight overflow-hidden"
             >
-              {primaryLabel}
+              <span aria-hidden className="cta-explore-sheen" />
+              <Zap className="relative size-5" strokeWidth={2.5} />
+              <span className="relative">{primaryLabel}</span>
+              <ArrowRight
+                className="relative size-5 transition-transform duration-300 group-hover:translate-x-1"
+                strokeWidth={2.5}
+              />
             </Link>
           </div>
         </section>

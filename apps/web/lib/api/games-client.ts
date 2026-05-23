@@ -39,11 +39,18 @@ export async function listPublicGames(opts?: {
   category?: string;
   platform?: string;
   service?: "boosting" | "account_trading" | "top_up";
+  /**
+   * When true, the server filters out games whose product_count is 0.
+   * Used by the Boosts grid and the Sidebar accordion so users only ever
+   * see games that have something to buy.
+   */
+  hasListings?: boolean;
 }): Promise<Game[]> {
   const sp = new URLSearchParams();
   if (opts?.category) sp.set("category", opts.category);
   if (opts?.platform) sp.set("platform", opts.platform);
   if (opts?.service) sp.set("service", opts.service);
+  if (opts?.hasListings) sp.set("has_listings", "1");
   const qs = sp.toString();
   const res = await fetch(`/api/games${qs ? `?${qs}` : ""}`, {
     cache: "no-store",

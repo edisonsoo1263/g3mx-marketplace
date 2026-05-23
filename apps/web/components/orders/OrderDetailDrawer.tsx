@@ -322,7 +322,7 @@ function PricingBlock({ order }: { order: Order }) {
             size={14}
             variant="branded"
           />
-          <span>{order.pricing.chain ?? "BSC"}</span>
+          <span>{order.pricing.chain ?? "Base"}</span>
         </span>
       </div>
       {order.status === "review" && order.sla.autoReleaseAt && (
@@ -463,14 +463,13 @@ function hash(s: string): number {
 }
 
 const CHAIN_TO_NETWORK: Record<string, string> = {
+  Base: "base",
   BSC: "bsc",
-  HyperEVM: "hyperliquid",
-  Ethereum: "ethereum",
-  Polygon: "polygon",
   Arbitrum: "arbitrum",
+  Ethereum: "ethereum",
 };
 
 function chainToNetworkId(chain: string | undefined): string {
-  if (!chain) return "bsc";
+  if (!chain) return "base";
   return CHAIN_TO_NETWORK[chain] ?? chain.toLowerCase();
 }

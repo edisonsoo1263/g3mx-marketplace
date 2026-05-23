@@ -1,46 +1,58 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { boostListings, type BoostListing } from "@/lib/data/boostListings";
 import {
   getPublishedListings,
   LISTINGS_UPDATED_EVENT,
 } from "@/lib/data/userListings";
 
+const LISTINGS_KEY = ["listings"] as const;
+
 /**
  * useListings — returns the full marketplace feed: Supabase-backed
  * user-published listings (newest first) merged with the static seed
  * catalog.
  *
- * SSR-safe: starts with just the seed, hydrates async on mount, and
- * re-fetches on the same-tab `g3mx:listings-updated` custom event and the
- * native cross-tab `storage` event.
+ * Backed by TanStack Query — multiple components calling useListings
+ * share a single Supabase round-trip. Custom events still drive
+ * invalidation:
+ *
+ *   - `g3mx:listings-updated` (same-tab) — fired by addPublishedListing /
+ *     removePublishedListing in lib/data/userListings.ts. Triggers an
+ *     immediate refetch so the seller sees their listing live without a
+ *     manual reload.
+ *
+ *   - native `storage` event (cross-tab) — same idea, but across
+ *     browser tabs. If the user publishes in tab A, tab B refetches.
+ *
+ * SSR-safe: the query gates on a client-side effect for event listeners;
+ * the initial fetch runs after hydration just like the seed catalog
+ * fallback in the original hook.
  */
 export function useListings(): BoostListing[] {
-  const [userListings, setUserListings] = useState<BoostListing[]>([]);
+  const queryClient = useQueryClient();
+
+  const { data: userListings = [] } = useQuery({
+    queryKey: LISTINGS_KEY,
+    queryFn: getPublishedListings,
+    staleTime: 30_000,
+  });
 
   useEffect(() => {
-    let cancelled = false;
-
-    async function refresh() {
-      const data = await getPublishedListings();
-      if (!cancelled) setUserListings(data);
+    function invalidate() {
+      void queryClient.invalidateQueries({ queryKey: LISTINGS_KEY });
     }
-    void refresh();
-
-    function onUpdate() {
-      void refresh();
-    }
-    window.addEventListener(LISTINGS_UPDATED_EVENT, onUpdate);
-    window.addEventListener("storage", onUpdate);
+    window.addEventListener(LISTINGS_UPDATED_EVENT, invalidate);
+    window.addEventListener("storage", invalidate);
     return () => {
-      cancelled = true;
-      window.removeEventListener(LISTINGS_UPDATED_EVENT, onUpdate);
-      window.removeEventListener("storage", onUpdate);
+      window.removeEventListener(LISTINGS_UPDATED_EVENT, invalidate);
+      window.removeEventListener("storage", invalidate);
     };
-  }, []);
+  }, [queryClient]);
 
-  // User listings come first so seller's just-published listing is visible
-  // before any seed entries.
+  // User listings come first so the seller's just-published listing is
+  // visible before any seed entries.
   return [...userListings, ...boostListings];
 }

@@ -1,31 +1,22 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  Trophy,
-  Target,
-  GraduationCap,
-  Calendar,
-  Zap,
-  Users,
-  ArrowLeft,
-  ArrowRight,
-  Sparkles,
+  Gamepad2,
+  FileText,
   CheckCircle2,
   AlertCircle,
+  Sparkles,
   Clock,
   MessageCircle,
-  Eye,
-  EyeOff,
-  Crown,
-  ShieldOff,
-  Tv,
+  ArrowRight,
+  PlusCircle,
 } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { Button } from "@/components/ui/Button";
-import { Stepper, type StepDef } from "@/components/sell/Stepper";
-import { ImageDrop } from "@/components/sell/ImageDrop";
+import { MultiImageDrop } from "@/components/sell/MultiImageDrop";
+import { GameMultiSelect } from "@/components/sell/GameMultiSelect";
 import { BoostCard } from "@/components/boosts/BoostCard";
 import {
   emptyDraft,
@@ -34,100 +25,84 @@ import {
   clearDraft,
   validateStep,
   usesRankRange,
+  MAX_TITLE_LENGTH,
+  MAX_DESCRIPTION_LENGTH,
+  MIN_DESCRIPTION_LENGTH,
   type ListingDraft,
   type StepError,
-  type StepId,
 } from "@/lib/sell/draft";
-import { games } from "@/lib/data/catalog";
 import {
-  serviceTypes,
+  suggestedServiceTypes,
   type BoostListing,
-  type ServiceType,
 } from "@/lib/data/boostListings";
-import { addPublishedListing, generateListingId } from "@/lib/data/userListings";
+import {
+  addPublishedListing,
+  generateListingId,
+} from "@/lib/data/userListings";
 import {
   getLadder,
-  queueTypes,
+  hasLadder,
   regions,
-  type QueueType,
   type Region,
   type RankTier,
 } from "@/lib/data/ranks";
 import type { UnifiedUser } from "@/hooks/useAuth";
 
-const STEPS: Array<StepDef & { id: StepId }> = [
-  { id: "service", label: "Service" },
-  { id: "content", label: "Cover & description" },
-  { id: "pricing", label: "Pricing & SLA" },
-  { id: "options", label: "Options" },
-  { id: "review", label: "Review" },
-];
-
 interface SellerWizardProps {
   user: UnifiedUser;
 }
 
+/**
+ * SellerWizard — single-page listing form.
+ *
+ * Three sections:
+ *   1. Games (combobox multi-select)
+ *   2. Listing details (service, title, covers, description, price/ETA, region)
+ *   3. Review (live preview + publish)
+ *
+ * Validation runs on Publish. Errors appear inline next to each field; the
+ * first failing section is scrolled into view.
+ */
 export function SellerWizard({ user }: SellerWizardProps) {
   const router = useRouter();
-  const [stepIdx, setStepIdx] = useState(0);
   const [draft, setDraft] = useState<ListingDraft>(() => emptyDraft());
   const [errors, setErrors] = useState<StepError[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [published, setPublished] = useState(false);
 
-  // Rehydrate draft from localStorage on mount
+  // Scroll anchors. Only two now — Games stands alone and everything else
+  // lives inside the Listing-details card.
+  const gamesRef = useRef<HTMLDivElement>(null);
+  const detailsRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     const saved = loadDraft();
     if (saved) setDraft(saved);
   }, []);
 
-  // Persist on every change
   useEffect(() => {
     saveDraft(draft);
   }, [draft]);
-
-  const currentStep = STEPS[stepIdx];
 
   function patch(p: Partial<ListingDraft>) {
     setDraft((d) => ({ ...d, ...p }));
   }
 
-  function next() {
-    const stepErrors = validateStep(currentStep.id, draft);
-    setErrors(stepErrors);
-    if (stepErrors.length > 0) return;
-    setStepIdx((i) => Math.min(STEPS.length - 1, i + 1));
-  }
-
-  function back() {
-    setErrors([]);
-    setStepIdx((i) => Math.max(0, i - 1));
-  }
-
-  function jump(i: number) {
-    if (i >= stepIdx) return;
-    setErrors([]);
-    setStepIdx(i);
+  function errorFor(field: string): string | undefined {
+    return errors.find((e) => e.field === field)?.message;
   }
 
   async function publish() {
     const allErrors = validateStep("review", draft);
     setErrors(allErrors);
     if (allErrors.length > 0) {
-      // Jump back to first failing step
-      for (let i = 0; i < STEPS.length - 1; i++) {
-        const stepErrs = validateStep(STEPS[i].id, draft);
-        if (stepErrs.length > 0) {
-          setStepIdx(i);
-          return;
-        }
-      }
+      const first = allErrors[0]!.field;
+      const anchor =
+        first === "games" ? gamesRef.current : detailsRef.current;
+      anchor?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
     setSubmitting(true);
-
-    // Persist to Supabase so /boosts picks it up everywhere.
-    // Replace the preview's placeholder id with a real unique id.
     const listing: BoostListing = {
       ...buildPreview(draft, user),
       id: generateListingId(),
@@ -144,7 +119,6 @@ export function SellerWizard({ user }: SellerWizardProps) {
       ]);
       return;
     }
-
     clearDraft();
     setPublished(true);
   }
@@ -153,254 +127,96 @@ export function SellerWizard({ user }: SellerWizardProps) {
     return <PublishedConfirmation onView={() => router.push("/boosts")} />;
   }
 
-  return (
-    <div className="space-y-8">
-      <Stepper steps={STEPS} currentIdx={stepIdx} onJump={jump} />
+  const previewListing = buildPreview(draft, user);
 
+  return (
+    <div className="space-y-5">
+      {/* ── 1. Games ─────────────────────────────────────────── */}
+      <SectionCard
+        innerRef={gamesRef}
+        index={1}
+        icon={Gamepad2}
+        title="Games"
+        meta={`${draft.games.length} / 39 selected`}
+      >
+        <GameMultiSelect
+          value={draft.games}
+          onChange={(games) => {
+            const primary = games[0];
+            if (primary && hasLadder(primary)) {
+              const ladder = getLadder(primary);
+              const fromIdx = Math.min(draft.fromIdx, ladder.tiers.length - 1);
+              const toIdx = Math.min(draft.toIdx, ladder.tiers.length - 1);
+              patch({ games, fromIdx, toIdx });
+            } else {
+              patch({ games });
+            }
+          }}
+        />
+        {errorFor("games") && <InlineError message={errorFor("games")!} />}
+      </SectionCard>
+
+      {/* ── 2. Listing details ──────────────────────────────── */}
+      <SectionCard
+        innerRef={detailsRef}
+        index={2}
+        icon={FileText}
+        title="Listing details"
+      >
+        <ListingDetailsFields
+          draft={draft}
+          patch={patch}
+          errorFor={errorFor}
+        />
+      </SectionCard>
+
+      {/* ── 3. Review ────────────────────────────────────────── */}
+      <SectionCard
+        index={3}
+        icon={CheckCircle2}
+        title="Review"
+        meta="Buyers see this in the marketplace"
+      >
+        <div className="flex justify-center">
+          <div className="w-full max-w-xs">
+            <BoostCard listing={previewListing} linkable={false} />
+          </div>
+        </div>
+      </SectionCard>
+
+      {/* ── Errors + Publish ─────────────────────────────────── */}
       {errors.length > 0 && <ErrorBanner errors={errors} />}
 
-      <div className="min-h-[400px]">
-        {currentStep.id === "service" && (
-          <StepService draft={draft} patch={patch} errors={errors} />
-        )}
-        {currentStep.id === "content" && (
-          <StepContent draft={draft} patch={patch} errors={errors} />
-        )}
-        {currentStep.id === "pricing" && (
-          <StepPricing draft={draft} patch={patch} errors={errors} />
-        )}
-        {currentStep.id === "options" && (
-          <StepOptions draft={draft} patch={patch} />
-        )}
-        {currentStep.id === "review" && <StepReview draft={draft} user={user} />}
-      </div>
-
-      {/* Bottom nav */}
-      <div className="flex items-center justify-between gap-3 pt-6 border-t border-[var(--color-border-subtle)]">
+      <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-3 pt-2">
         <Button
-          variant="ghost"
-          size="md"
-          onClick={back}
-          disabled={stepIdx === 0}
-          className="text-white/80"
+          size="lg"
+          onClick={publish}
+          loading={submitting}
+          className="w-full sm:w-auto"
         >
-          <ArrowLeft className="size-4" /> Back
+          <Sparkles className="size-4" />{" "}
+          {submitting ? "Publishing…" : "Publish listing"}
+          <ArrowRight className="size-4" />
         </Button>
-
-        <div className="text-xs font-mono text-white/50">
-          Step {stepIdx + 1} of {STEPS.length}
-        </div>
-
-        {currentStep.id === "review" ? (
-          <Button size="md" onClick={publish} loading={submitting}>
-            <Sparkles className="size-4" /> {submitting ? "Publishing…" : "Publish listing"}
-          </Button>
-        ) : (
-          <Button size="md" onClick={next}>
-            Next <ArrowRight className="size-4" />
-          </Button>
-        )}
       </div>
     </div>
   );
 }
 
-// ── Errors banner ──────────────────────────────────────────────
+// ── Listing details (combined section 2–7) ────────────────────
 
-function ErrorBanner({ errors }: { errors: StepError[] }) {
-  return (
-    <div className="rounded-xl border border-[var(--color-danger)]/40 bg-[var(--color-danger)]/10 p-4">
-      <div className="flex items-center gap-2 mb-2">
-        <AlertCircle className="size-4 text-[var(--color-danger)]" />
-        <span className="text-sm font-semibold text-white">Fix the following before continuing</span>
-      </div>
-      <ul className="text-xs text-white/80 list-disc pl-5 space-y-1">
-        {errors.map((e, i) => (
-          <li key={`${e.field}-${i}`}>{e.message}</li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-// ── Step 1: Service & Game ─────────────────────────────────────
-
-interface StepProps {
+function ListingDetailsFields({
+  draft,
+  patch,
+  errorFor,
+}: {
   draft: ListingDraft;
   patch: (p: Partial<ListingDraft>) => void;
-  errors?: StepError[];
-}
-
-function StepService({ draft, patch, errors }: StepProps) {
-  const titleErr = errors?.find((e) => e.field === "title");
-  return (
-    <div className="space-y-8">
-      <SectionHeader
-        title="What are you offering?"
-        subtitle="Pick the game you main and the kind of service buyers will get."
-      />
-
-      <Field label="Game">
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-          {games.map((g) => {
-            const active = g.slug === draft.game;
-            return (
-              <button
-                key={g.slug}
-                type="button"
-                onClick={() => {
-                  // Reset rank indices when game changes since ladders differ
-                  const ladder = getLadder(g.slug);
-                  patch({
-                    game: g.slug,
-                    fromIdx: 0,
-                    toIdx: Math.min(ladder.tiers.length - 1, 4),
-                  });
-                }}
-                className={cn(
-                  "relative px-4 py-4 rounded-xl border cursor-pointer select-none text-left",
-                  "transition-[border-color,transform,background-color,box-shadow] duration-[var(--duration-normal)]",
-                  "hover:-translate-y-0.5",
-                  active
-                    ? "border-[var(--color-neon-cyan)] bg-[var(--color-neon-cyan)]/5 shadow-[0_0_24px_oklch(78%_0.18_200/25%)]"
-                    : "border-[var(--color-border-subtle)] bg-[var(--color-bg-panel)]/60 hover:border-[var(--color-border-strong)]",
-                )}
-              >
-                <div className="flex items-center gap-2 mb-1.5">
-                  <span
-                    className="size-2.5 rounded-full"
-                    style={{ background: g.accent, boxShadow: `0 0 10px ${g.accent}` }}
-                  />
-                  <span className="text-base font-semibold text-white">{g.name}</span>
-                </div>
-                <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-white/60">
-                  {g.publisher} · {g.region}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </Field>
-
-      <Field label="Service type">
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-          {serviceTypes.map((s) => {
-            const Icon = serviceIcon(s);
-            const active = s === draft.serviceType;
-            return (
-              <button
-                key={s}
-                type="button"
-                onClick={() => patch({ serviceType: s })}
-                className={cn(
-                  "flex items-center gap-2.5 px-3.5 h-12 rounded-lg border cursor-pointer select-none",
-                  "transition-[border-color,background-color,transform] duration-[var(--duration-normal)]",
-                  "hover:-translate-y-0.5",
-                  active
-                    ? "border-[var(--color-neon-magenta)] bg-[var(--color-neon-magenta)]/10 text-white shadow-[0_0_24px_oklch(70%_0.28_340/25%)]"
-                    : "border-[var(--color-border-subtle)] bg-[var(--color-bg-panel)]/60 text-white/80 hover:border-[var(--color-border-strong)] hover:text-white",
-                )}
-              >
-                <Icon
-                  className={cn(
-                    "size-4 shrink-0",
-                    active ? "text-[var(--color-neon-magenta)]" : "text-white/60",
-                  )}
-                />
-                <span className="text-sm font-medium">{s}</span>
-              </button>
-            );
-          })}
-        </div>
-      </Field>
-
-      <Field
-        label="Listing title"
-        hint={`${draft.title.length}/80`}
-        error={titleErr?.message}
-      >
-        <input
-          type="text"
-          value={draft.title}
-          maxLength={80}
-          onChange={(e) => patch({ title: e.target.value })}
-          placeholder='e.g. "Iron → Diamond Rank Boost · Solo/Duo"'
-          className={cn(
-            "w-full h-12 px-4 rounded-lg outline-none text-base text-white placeholder:text-white/40",
-            "border bg-[var(--color-bg-panel)]/60 transition-[border-color,box-shadow]",
-            titleErr
-              ? "border-[var(--color-danger)] focus:shadow-[0_0_0_3px_oklch(65%_0.24_25/15%)]"
-              : "border-[var(--color-border-subtle)] focus:border-[var(--color-neon-cyan)] focus:shadow-[0_0_0_3px_oklch(78%_0.18_200/15%)]",
-          )}
-        />
-      </Field>
-    </div>
-  );
-}
-
-function serviceIcon(s: ServiceType): React.ComponentType<{ className?: string }> {
-  switch (s) {
-    case "Rank Boost":
-      return Trophy;
-    case "Placement Matches":
-      return Target;
-    case "Coaching":
-      return GraduationCap;
-    case "Daily Wins":
-      return Calendar;
-    case "Achievement":
-      return Zap;
-    case "Win Boost":
-      return Users;
-  }
-}
-
-// ── Step 2: Cover & Description ────────────────────────────────
-
-function StepContent({ draft, patch, errors }: StepProps) {
-  const descErr = errors?.find((e) => e.field === "description");
-  const coverErr = errors?.find((e) => e.field === "coverImage");
-  return (
-    <div className="space-y-8">
-      <SectionHeader
-        title="Show, don't tell"
-        subtitle="A strong cover image and clear description double your conversion."
-      />
-
-      <Field label="Cover image" error={coverErr?.message}>
-        <ImageDrop value={draft.coverImage} onChange={(v) => patch({ coverImage: v })} />
-      </Field>
-
-      <Field
-        label="Description"
-        hint={`${draft.description.length} chars · min 30`}
-        error={descErr?.message}
-      >
-        <textarea
-          value={draft.description}
-          onChange={(e) => patch({ description: e.target.value })}
-          rows={8}
-          maxLength={2000}
-          placeholder="What makes your boost different? Average win-rate? Coaching style? Team setup?"
-          className={cn(
-            "w-full px-4 py-3 rounded-lg outline-none text-base text-white placeholder:text-white/40",
-            "border bg-[var(--color-bg-panel)]/60 resize-y min-h-[160px]",
-            "transition-[border-color,box-shadow]",
-            descErr
-              ? "border-[var(--color-danger)] focus:shadow-[0_0_0_3px_oklch(65%_0.24_25/15%)]"
-              : "border-[var(--color-border-subtle)] focus:border-[var(--color-neon-cyan)] focus:shadow-[0_0_0_3px_oklch(78%_0.18_200/15%)]",
-          )}
-        />
-      </Field>
-    </div>
-  );
-}
-
-// ── Step 3: Pricing & SLA ──────────────────────────────────────
-
-function StepPricing({ draft, patch, errors }: StepProps) {
-  const showRanks = usesRankRange(draft.serviceType);
-  const ladder = getLadder(draft.game);
+  errorFor: (field: string) => string | undefined;
+}) {
+  const primary = draft.games[0] ?? "valorant";
+  const showRanks = usesRankRange(draft.serviceType) && hasLadder(primary);
+  const ladder = getLadder(primary);
   const fromTier = ladder.tiers[draft.fromIdx];
   const toTier = ladder.tiers[draft.toIdx];
 
@@ -411,20 +227,121 @@ function StepPricing({ draft, patch, errors }: StepProps) {
     patch({ fromIdx: Math.min(i, draft.fromIdx), toIdx: i });
   }
 
-  const priceErr = errors?.find((e) => e.field === "priceUsd");
-  const etaErr = errors?.find((e) => e.field === "etaHours");
-  const replyErr = errors?.find((e) => e.field === "responseMinutes");
-  const rankErr = errors?.find((e) => e.field === "rankRange");
-
   return (
-    <div className="space-y-8">
-      <SectionHeader
-        title="Pricing & service-level"
-        subtitle="What buyers will see. Be realistic with ETA — late deliveries hurt your rating."
-      />
+    <div className="space-y-6">
+      {/* Row 1 — Service type + Title */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+        {/* Service type */}
+        <div>
+          <Field
+            label="Service type"
+            hint={`${draft.serviceType.length}/40`}
+            error={errorFor("serviceType")}
+          >
+            <input
+              type="text"
+              value={draft.serviceType}
+              maxLength={40}
+              onChange={(e) => patch({ serviceType: e.target.value })}
+              placeholder="e.g. Rank Boost, Coaching, Daily Quest Carry…"
+              className={cn(
+                "w-full h-12 px-4 rounded-lg outline-none text-base text-white placeholder:text-white/40",
+                "border bg-[var(--color-bg-panel)]/60 transition-[border-color,box-shadow]",
+                errorFor("serviceType")
+                  ? "border-[var(--color-danger)] focus:shadow-[0_0_0_3px_oklch(65%_0.24_25/15%)]"
+                  : "border-[var(--color-border-subtle)] focus:border-[var(--color-neon-magenta)] focus:shadow-[0_0_0_3px_oklch(70%_0.28_340/15%)]",
+              )}
+            />
+          </Field>
+          <div className="flex flex-wrap gap-1.5 mt-2">
+            {suggestedServiceTypes.map((s) => {
+              const active =
+                s.toLowerCase() === draft.serviceType.trim().toLowerCase();
+              return (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => patch({ serviceType: s })}
+                  className={cn(
+                    "inline-flex items-center gap-1 h-7 px-2.5 rounded-full border cursor-pointer select-none",
+                    "text-xs font-medium transition-[border-color,background-color,transform]",
+                    "hover:-translate-y-0.5",
+                    active
+                      ? "border-[var(--color-neon-magenta)] bg-[var(--color-neon-magenta)]/10 text-white"
+                      : "border-[var(--color-border-subtle)] bg-[var(--color-bg-panel)]/60 text-white/80 hover:border-[var(--color-border-strong)] hover:text-white",
+                  )}
+                >
+                  {active && <CheckCircle2 className="size-3" />}
+                  {s}
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
-      {showRanks && (
-        <Field label="Rank range" error={rankErr?.message}>
+        {/* Title */}
+        <Field
+          label="Listing title"
+          hint={`${draft.title.length}/${MAX_TITLE_LENGTH}`}
+          error={errorFor("title")}
+        >
+          <input
+            type="text"
+            value={draft.title}
+            maxLength={MAX_TITLE_LENGTH}
+            onChange={(e) => patch({ title: e.target.value })}
+            placeholder='e.g. "Iron → Diamond · Stream-along"'
+            className={cn(
+              "w-full h-12 px-4 rounded-lg outline-none text-base text-white placeholder:text-white/40",
+              "border bg-[var(--color-bg-panel)]/60 transition-[border-color,box-shadow]",
+              errorFor("title")
+                ? "border-[var(--color-danger)] focus:shadow-[0_0_0_3px_oklch(65%_0.24_25/15%)]"
+                : "border-[var(--color-border-subtle)] focus:border-[var(--color-neon-cyan)] focus:shadow-[0_0_0_3px_oklch(78%_0.18_200/15%)]",
+            )}
+          />
+        </Field>
+      </div>
+
+      {/* Row 2 — Cover images (full width) */}
+      <Field
+        label={`Cover images · ${draft.coverImages.length} / 10`}
+        error={errorFor("coverImages")}
+      >
+        <MultiImageDrop
+          value={draft.coverImages}
+          onChange={(coverImages) => patch({ coverImages })}
+        />
+      </Field>
+
+      {/* Row 3 — Description */}
+      <Field
+        label="Description"
+        hint={`${draft.description.length} chars · min ${MIN_DESCRIPTION_LENGTH}, max ${MAX_DESCRIPTION_LENGTH}`}
+        error={errorFor("description")}
+      >
+        <textarea
+          value={draft.description}
+          onChange={(e) => patch({ description: e.target.value })}
+          rows={6}
+          maxLength={MAX_DESCRIPTION_LENGTH}
+          placeholder="What's included, your guarantees, schedule, win-rate, anything that sets your boost apart."
+          className={cn(
+            "w-full px-4 py-3 rounded-lg outline-none text-base text-white placeholder:text-white/40",
+            "border bg-[var(--color-bg-panel)]/60 resize-y min-h-[160px]",
+            "transition-[border-color,box-shadow]",
+            errorFor("description")
+              ? "border-[var(--color-danger)] focus:shadow-[0_0_0_3px_oklch(65%_0.24_25/15%)]"
+              : "border-[var(--color-border-subtle)] focus:border-[var(--color-neon-cyan)] focus:shadow-[0_0_0_3px_oklch(78%_0.18_200/15%)]",
+          )}
+        />
+      </Field>
+
+      {/* Row 4 — Rank range (only when service is rank-based) */}
+      {showRanks && fromTier && toTier && (
+        <Field
+          label={`Rank range · ${primary}`}
+          error={errorFor("rankRange")}
+        >
           <div className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-panel)]/60 p-4 space-y-4">
             <div className="grid grid-cols-2 gap-3">
               <RankPreview label="From" tier={fromTier} />
@@ -450,8 +367,9 @@ function StepPricing({ draft, patch, errors }: StepProps) {
         </Field>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-        <Field label="Price (USD)" hint="Buyers pay in USD or crypto" error={priceErr?.message}>
+      {/* Row 5 — Price, ETA, Reply (3-col on md+) */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <Field label="Price (USD)" error={errorFor("priceUsd")}>
           <div className="relative">
             <span className="absolute left-4 top-1/2 -translate-y-1/2 text-white/60 text-base font-mono">
               $
@@ -461,12 +379,14 @@ function StepPricing({ draft, patch, errors }: StepProps) {
               min={0}
               step="0.01"
               value={draft.priceUsd || ""}
-              onChange={(e) => patch({ priceUsd: Number(e.target.value) || 0 })}
+              onChange={(e) =>
+                patch({ priceUsd: Number(e.target.value) || 0 })
+              }
               placeholder="0"
               className={cn(
                 "w-full h-12 pl-8 pr-4 rounded-lg outline-none text-base text-white tabular-nums",
                 "border bg-[var(--color-bg-panel)]/60 transition-[border-color,box-shadow]",
-                priceErr
+                errorFor("priceUsd")
                   ? "border-[var(--color-danger)] focus:shadow-[0_0_0_3px_oklch(65%_0.24_25/15%)]"
                   : "border-[var(--color-border-subtle)] focus:border-[var(--color-neon-cyan)] focus:shadow-[0_0_0_3px_oklch(78%_0.18_200/15%)]",
               )}
@@ -477,7 +397,7 @@ function StepPricing({ draft, patch, errors }: StepProps) {
         <Field
           label="ETA (hours)"
           hint={`≈ ${formatEta(draft.etaHours)}`}
-          error={etaErr?.message}
+          error={errorFor("etaHours")}
           icon={<Clock className="size-3.5" />}
         >
           <input
@@ -491,7 +411,7 @@ function StepPricing({ draft, patch, errors }: StepProps) {
             className={cn(
               "w-full h-12 px-4 rounded-lg outline-none text-base text-white tabular-nums",
               "border bg-[var(--color-bg-panel)]/60 transition-[border-color,box-shadow]",
-              etaErr
+              errorFor("etaHours")
                 ? "border-[var(--color-danger)] focus:shadow-[0_0_0_3px_oklch(65%_0.24_25/15%)]"
                 : "border-[var(--color-border-subtle)] focus:border-[var(--color-neon-cyan)] focus:shadow-[0_0_0_3px_oklch(78%_0.18_200/15%)]",
             )}
@@ -499,9 +419,8 @@ function StepPricing({ draft, patch, errors }: StepProps) {
         </Field>
 
         <Field
-          label="Reply time (minutes)"
-          hint="Average response in chat"
-          error={replyErr?.message}
+          label="Reply time (min)"
+          error={errorFor("responseMinutes")}
           icon={<MessageCircle className="size-3.5" />}
         >
           <input
@@ -510,21 +429,130 @@ function StepPricing({ draft, patch, errors }: StepProps) {
             max={1440}
             step={1}
             value={draft.responseMinutes || ""}
-            onChange={(e) => patch({ responseMinutes: Number(e.target.value) || 0 })}
+            onChange={(e) =>
+              patch({ responseMinutes: Number(e.target.value) || 0 })
+            }
             placeholder="5"
             className={cn(
               "w-full h-12 px-4 rounded-lg outline-none text-base text-white tabular-nums",
               "border bg-[var(--color-bg-panel)]/60 transition-[border-color,box-shadow]",
-              replyErr
+              errorFor("responseMinutes")
                 ? "border-[var(--color-danger)] focus:shadow-[0_0_0_3px_oklch(65%_0.24_25/15%)]"
                 : "border-[var(--color-border-subtle)] focus:border-[var(--color-neon-cyan)] focus:shadow-[0_0_0_3px_oklch(78%_0.18_200/15%)]",
             )}
           />
         </Field>
       </div>
+
+      {/* Row 6 — Region (optional). Queue type and delivery mode are
+          intentionally hidden — they keep their defaults in the draft. */}
+      <Field label="Region (optional)">
+        <div className="flex flex-wrap gap-2">
+          {regions.map((r) => (
+            <PillToggle
+              key={r}
+              active={draft.region === r}
+              onClick={() => patch({ region: r as Region })}
+            >
+              {r}
+            </PillToggle>
+          ))}
+        </div>
+      </Field>
     </div>
   );
 }
+
+// ── Section card ───────────────────────────────────────────────
+
+function SectionCard({
+  innerRef,
+  index,
+  icon: Icon,
+  title,
+  meta,
+  className,
+  children,
+}: {
+  innerRef?: React.RefObject<HTMLDivElement | null>;
+  index: number;
+  icon: React.ComponentType<{ className?: string }>;
+  title: string;
+  meta?: string;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section
+      ref={innerRef}
+      className={cn(
+        "rounded-2xl border border-[var(--color-border-subtle)]",
+        "bg-[var(--color-bg-panel)]/40 backdrop-blur-sm",
+        "p-4 sm:p-5 lg:p-6 space-y-4 scroll-mt-24",
+        className,
+      )}
+    >
+      <header className="flex items-center justify-between gap-3 pb-3 border-b border-[var(--color-border-subtle)]">
+        <div className="flex items-center gap-3 min-w-0">
+          <span
+            className={cn(
+              "shrink-0 inline-flex items-center justify-center size-8 rounded-lg",
+              "bg-[var(--color-neon-cyan)]/10 border border-[var(--color-neon-cyan)]/30",
+              "text-[var(--color-neon-cyan)]",
+            )}
+          >
+            <Icon className="size-4" />
+          </span>
+          <div className="min-w-0">
+            <div className="text-[10px] font-mono uppercase tracking-[0.25em] text-white/55">
+              Step {index}
+            </div>
+            <h2 className="font-display text-lg font-bold text-white leading-tight truncate">
+              {title}
+            </h2>
+          </div>
+        </div>
+        {meta && (
+          <span className="shrink-0 text-[11px] font-mono uppercase tracking-[0.2em] text-white/55">
+            {meta}
+          </span>
+        )}
+      </header>
+      <div>{children}</div>
+    </section>
+  );
+}
+
+// ── Errors ─────────────────────────────────────────────────────
+
+function ErrorBanner({ errors }: { errors: StepError[] }) {
+  return (
+    <div className="rounded-xl border border-[var(--color-danger)]/40 bg-[var(--color-danger)]/10 p-4">
+      <div className="flex items-center gap-2 mb-2">
+        <AlertCircle className="size-4 text-[var(--color-danger)]" />
+        <span className="text-sm font-semibold text-white">
+          Fix the following before publishing
+        </span>
+      </div>
+      <ul className="text-xs text-white/80 list-disc pl-5 space-y-1">
+        {errors.map((e, i) => (
+          <li key={`${e.field}-${i}`}>{e.message}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function InlineError({ message }: { message: string }) {
+  return (
+    <div className="mt-2 flex items-center gap-1.5 text-xs text-[var(--color-danger)]">
+      <AlertCircle className="size-3" />
+      <span>{message}</span>
+    </div>
+  );
+}
+
+// ── Rank UI primitives ─────────────────────────────────────────
 
 function RankPreview({
   label,
@@ -537,9 +565,7 @@ function RankPreview({
 }) {
   return (
     <div
-      className={cn(
-        "rounded-lg p-3 border bg-[var(--color-bg-panel-elevated)]/50",
-      )}
+      className="rounded-lg p-3 border bg-[var(--color-bg-panel-elevated)]/50"
       style={{
         borderColor: highlighted ? tier.accent : "var(--color-border-subtle)",
         boxShadow: highlighted ? `0 0 24px ${tier.accent}30` : undefined,
@@ -551,7 +577,10 @@ function RankPreview({
       <div className="mt-1.5 flex items-center gap-2.5">
         <span
           className="size-3 rounded-full"
-          style={{ background: tier.accent, boxShadow: `0 0 10px ${tier.accent}` }}
+          style={{
+            background: tier.accent,
+            boxShadow: `0 0 10px ${tier.accent}`,
+          }}
         />
         <span
           className="text-base font-display font-bold"
@@ -573,7 +602,14 @@ interface RankRowProps {
   onPick: (idx: number) => void;
 }
 
-function RankRow({ label, tiers, selectedIdx, otherIdx, mode, onPick }: RankRowProps) {
+function RankRow({
+  label,
+  tiers,
+  selectedIdx,
+  otherIdx,
+  mode,
+  onPick,
+}: RankRowProps) {
   return (
     <div>
       <div className="text-[10px] font-mono uppercase tracking-[0.25em] text-white/60 mb-1.5">
@@ -613,7 +649,10 @@ function RankRow({ label, tiers, selectedIdx, otherIdx, mode, onPick }: RankRowP
               }
             >
               <span className="inline-flex items-center gap-1.5">
-                <span className="size-1.5 rounded-full" style={{ background: t.accent }} />
+                <span
+                  className="size-1.5 rounded-full"
+                  style={{ background: t.accent }}
+                />
                 {t.label}
               </span>
             </button>
@@ -624,72 +663,7 @@ function RankRow({ label, tiers, selectedIdx, otherIdx, mode, onPick }: RankRowP
   );
 }
 
-// ── Step 4: Options ────────────────────────────────────────────
-
-function StepOptions({ draft, patch }: StepProps) {
-  return (
-    <div className="space-y-8">
-      <SectionHeader
-        title="Where & how do you play?"
-        subtitle="Help buyers find you faster. These show up as filters on the Boosts page."
-      />
-
-      <Field label="Region">
-        <div className="flex flex-wrap gap-2">
-          {regions.map((r) => (
-            <PillToggle
-              key={r}
-              active={draft.region === r}
-              onClick={() => patch({ region: r as Region })}
-            >
-              {r}
-            </PillToggle>
-          ))}
-        </div>
-      </Field>
-
-      <Field label="Queue type">
-        <div className="flex flex-wrap gap-2">
-          {queueTypes.map((q) => (
-            <PillToggle
-              key={q}
-              active={draft.queueType === q}
-              onClick={() => patch({ queueType: q as QueueType })}
-            >
-              {q}
-            </PillToggle>
-          ))}
-        </div>
-      </Field>
-
-      <Field label="Mode" hint="Service modes you support">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <ModeToggle
-            icon={ShieldOff}
-            label="Offline mode"
-            sub="Booster appears offline to the buyer's friends"
-            active={draft.offlineMode}
-            onChange={(v) => patch({ offlineMode: v })}
-          />
-          <ModeToggle
-            icon={Tv}
-            label="Stream session"
-            sub="Buyer can watch you play live"
-            active={draft.streamSession}
-            onChange={(v) => patch({ streamSession: v })}
-          />
-          <ModeToggle
-            icon={Crown}
-            label="Priority queue"
-            sub="Start within 1h of order"
-            active={draft.priorityQueue}
-            onChange={(v) => patch({ priorityQueue: v })}
-          />
-        </div>
-      </Field>
-    </div>
-  );
-}
+// ── Pill toggle ────────────────────────────────────────────────
 
 function PillToggle({
   active,
@@ -718,214 +692,7 @@ function PillToggle({
   );
 }
 
-function ModeToggle({
-  icon: Icon,
-  label,
-  sub,
-  active,
-  onChange,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  label: string;
-  sub: string;
-  active: boolean;
-  onChange: (v: boolean) => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={() => onChange(!active)}
-      className={cn(
-        "relative flex items-start gap-3 p-4 rounded-xl border text-left cursor-pointer select-none",
-        "transition-[border-color,background-color,box-shadow,transform] duration-[var(--duration-normal)]",
-        "hover:-translate-y-0.5",
-        active
-          ? "border-[var(--color-neon-cyan)] bg-[var(--color-neon-cyan)]/5 shadow-[0_0_24px_oklch(78%_0.18_200/20%)]"
-          : "border-[var(--color-border-subtle)] bg-[var(--color-bg-panel)]/60 hover:border-[var(--color-border-strong)]",
-      )}
-    >
-      <span
-        className={cn(
-          "grid place-items-center size-9 rounded-lg shrink-0",
-          active
-            ? "bg-[var(--color-neon-cyan)]/15 text-[var(--color-neon-cyan)]"
-            : "bg-[var(--color-bg-panel-elevated)] text-white/60",
-        )}
-      >
-        <Icon className="size-4" />
-      </span>
-      <div className="min-w-0">
-        <div className="text-sm font-semibold text-white">{label}</div>
-        <div className="text-xs text-white/60 mt-0.5">{sub}</div>
-      </div>
-      <span
-        className={cn(
-          "absolute top-2.5 right-2.5 size-2.5 rounded-full",
-          active
-            ? "bg-[var(--color-neon-cyan)]"
-            : "bg-[var(--color-bg-panel-elevated)] border border-[var(--color-border-subtle)]",
-        )}
-        style={active ? { boxShadow: "0 0 8px var(--color-neon-cyan)" } : undefined}
-        aria-hidden
-      />
-    </button>
-  );
-}
-
-// ── Step 5: Review ─────────────────────────────────────────────
-
-function StepReview({ draft, user }: { draft: ListingDraft; user: UnifiedUser }) {
-  const previewListing = useMemo<BoostListing>(() => buildPreview(draft, user), [draft, user]);
-  return (
-    <div className="space-y-8">
-      <SectionHeader
-        title="Review & publish"
-        subtitle="This is what buyers will see in the listing grid. Double-check before going live."
-      />
-
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-6">
-        <div className="space-y-4">
-          <ReviewRow label="Game">
-            {games.find((g) => g.slug === draft.game)?.name ?? draft.game}
-          </ReviewRow>
-          <ReviewRow label="Service type">{draft.serviceType ?? "—"}</ReviewRow>
-          <ReviewRow label="Title">{draft.title || "—"}</ReviewRow>
-          <ReviewRow label="Region · Queue">
-            {draft.region} · {draft.queueType}
-          </ReviewRow>
-          <ReviewRow label="Pricing">
-            ${draft.priceUsd.toFixed(2)} · ETA {formatEta(draft.etaHours)} · reply {draft.responseMinutes}m
-          </ReviewRow>
-          <ReviewRow label="Modes">
-            <div className="flex flex-wrap gap-1.5">
-              {draft.offlineMode && <Tag icon={EyeOff}>Offline</Tag>}
-              {draft.streamSession && <Tag icon={Eye}>Stream</Tag>}
-              {draft.priorityQueue && <Tag icon={Crown}>Priority</Tag>}
-              {!draft.offlineMode && !draft.streamSession && !draft.priorityQueue && (
-                <span className="text-white/50 text-sm">No special modes</span>
-              )}
-            </div>
-          </ReviewRow>
-          <ReviewRow label="Description">
-            <p className="text-sm text-white/80 whitespace-pre-wrap leading-relaxed">
-              {draft.description || "—"}
-            </p>
-          </ReviewRow>
-        </div>
-
-        <div className="lg:sticky lg:top-24 self-start">
-          <div className="text-[10px] font-mono uppercase tracking-[0.3em] text-white/60 mb-2">
-            Live preview
-          </div>
-          <div className="max-w-sm">
-            <BoostCard listing={previewListing} linkable={false} />
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function buildPreview(draft: ListingDraft, user: UnifiedUser): BoostListing {
-  const ladder = getLadder(draft.game);
-  const fromTier = ladder.tiers[draft.fromIdx];
-  const toTier = ladder.tiers[draft.toIdx];
-  const handle =
-    user.displayName?.replace(/\s+/g, "_").toUpperCase() ??
-    (user.walletAddress
-      ? `OP_${user.walletAddress.slice(2, 8).toUpperCase()}`
-      : "NEW_BOOSTER");
-  return {
-    id: "preview",
-    game: draft.game,
-    serviceType: draft.serviceType ?? "Rank Boost",
-    title: draft.title || "Your boost listing",
-    fromRankId: fromTier.id,
-    toRankId: toTier.id,
-    fromIdx: draft.fromIdx,
-    toIdx: draft.toIdx,
-    region: draft.region,
-    queueType: draft.queueType,
-    priceUsd: draft.priceUsd,
-    etaHours: draft.etaHours,
-    responseMinutes: draft.responseMinutes,
-    boosterTag: handle,
-    boosterAvatarSeed: user.id,
-    boosterRating: 5.0,
-    ordersCompleted: 0,
-    rarity: "rare",
-    hot: false,
-    options: {
-      offlineMode: draft.offlineMode,
-      streamSession: draft.streamSession,
-      priorityQueue: draft.priorityQueue,
-    },
-  };
-}
-
-function ReviewRow({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="grid grid-cols-[140px_1fr] gap-4 items-start py-3 border-b border-[var(--color-border-subtle)] last:border-b-0">
-      <div className="text-[10px] font-mono uppercase tracking-[0.25em] text-white/60 pt-0.5">
-        {label}
-      </div>
-      <div className="text-sm text-white">{children}</div>
-    </div>
-  );
-}
-
-function Tag({
-  icon: Icon,
-  children,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  children: React.ReactNode;
-}) {
-  return (
-    <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-[var(--color-neon-cyan)]/10 border border-[var(--color-neon-cyan)]/30 text-xs text-[var(--color-neon-cyan)]">
-      <Icon className="size-3" />
-      {children}
-    </span>
-  );
-}
-
-// ── Published confirmation ─────────────────────────────────────
-
-function PublishedConfirmation({ onView }: { onView: () => void }) {
-  return (
-    <div className="rounded-2xl border border-[var(--color-success)]/40 bg-[var(--color-success)]/5 p-10 text-center">
-      <div className="mx-auto grid place-items-center size-14 rounded-full bg-[var(--color-success)]/15 mb-4">
-        <CheckCircle2 className="size-7 text-[var(--color-success)]" />
-      </div>
-      <h2 className="font-display text-2xl font-bold text-white">Listing published</h2>
-      <p className="mt-2 text-white/70 max-w-md mx-auto">
-        Buyers can now find your boost on the marketplace. We'll notify you the moment your first
-        order comes in.
-      </p>
-      <div className="mt-6">
-        <Button size="md" onClick={onView}>
-          View on marketplace <ArrowRight className="size-4" />
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-// ── Shared atoms ───────────────────────────────────────────────
-
-function SectionHeader({ title, subtitle }: { title: string; subtitle: string }) {
-  return (
-    <div>
-      <h2
-        className="font-display font-bold text-white"
-        style={{ fontSize: "var(--text-h1)", lineHeight: 1.05 }}
-      >
-        {title}
-      </h2>
-      <p className="mt-2 text-white/70 max-w-2xl">{subtitle}</p>
-    </div>
-  );
-}
+// ── Field wrapper ──────────────────────────────────────────────
 
 interface FieldProps {
   label: string;
@@ -943,7 +710,9 @@ function Field({ label, hint, error, icon, children }: FieldProps) {
           {icon}
           {label}
         </label>
-        {hint && <span className="text-[11px] font-mono text-white/50">{hint}</span>}
+        {hint && (
+          <span className="text-[11px] font-mono text-white/50">{hint}</span>
+        )}
       </div>
       {children}
       {error && (
@@ -956,9 +725,83 @@ function Field({ label, hint, error, icon, children }: FieldProps) {
   );
 }
 
+// ── Preview builder + helpers ──────────────────────────────────
+
+function buildPreview(draft: ListingDraft, user: UnifiedUser): BoostListing {
+  const primary = draft.games[0] ?? "valorant";
+  const ladder = getLadder(primary);
+  const fromTier = ladder.tiers[draft.fromIdx];
+  const toTier = ladder.tiers[draft.toIdx];
+  const handle =
+    user.displayName?.replace(/\s+/g, "_").toUpperCase() ??
+    (user.walletAddress
+      ? `OP_${user.walletAddress.slice(2, 8).toUpperCase()}`
+      : "NEW_BOOSTER");
+  return {
+    id: "preview",
+    game: primary,
+    games: draft.games.length > 0 ? draft.games : [primary],
+    serviceType: draft.serviceType || "Boost Service",
+    title: draft.title || "Your boost listing",
+    description: draft.description,
+    coverImages: draft.coverImages,
+    fromRankId: fromTier?.id ?? "",
+    toRankId: toTier?.id ?? "",
+    fromIdx: draft.fromIdx,
+    toIdx: draft.toIdx,
+    region: draft.region,
+    queueType: draft.queueType,
+    priceUsd: draft.priceUsd,
+    etaHours: draft.etaHours,
+    responseMinutes: draft.responseMinutes,
+    boosterTag: handle,
+    boosterAvatarSeed: user.id,
+    boosterRating: 5.0,
+    ordersCompleted: 0,
+    rarity: "rare",
+    hot: false,
+    mode: draft.mode,
+    options: {
+      offlineMode: draft.offlineMode,
+      streamSession: draft.streamSession,
+      priorityQueue: draft.priorityQueue,
+    },
+  };
+}
+
 function formatEta(hours: number): string {
   if (hours <= 0) return "—";
   if (hours < 24) return `${hours}h`;
   const d = Math.round(hours / 24);
   return `${d}d`;
+}
+
+// ── Published confirmation ─────────────────────────────────────
+
+function PublishedConfirmation({ onView }: { onView: () => void }) {
+  return (
+    <div className="rounded-2xl border border-[var(--color-success)]/40 bg-[var(--color-success)]/5 p-10 text-center">
+      <div className="mx-auto grid place-items-center size-14 rounded-full bg-[var(--color-success)]/15 mb-4">
+        <CheckCircle2 className="size-7 text-[var(--color-success)]" />
+      </div>
+      <h2 className="font-display text-2xl font-bold text-white">
+        Listing published
+      </h2>
+      <p className="mt-2 text-white/70 max-w-md mx-auto">
+        Your listing is live on the marketplace.
+      </p>
+      <div className="mt-6 flex flex-wrap gap-3 justify-center">
+        <Button size="md" onClick={onView}>
+          View on marketplace <ArrowRight className="size-4" />
+        </Button>
+        <Button
+          size="md"
+          variant="ghost"
+          onClick={() => window.location.reload()}
+        >
+          <PlusCircle className="size-4" /> Create another
+        </Button>
+      </div>
+    </div>
+  );
 }

@@ -66,8 +66,8 @@ export interface Order {
   };
   pricing: {
     amount: number;
-    currency: "USDT" | "BNB" | "USD" | "HYPE" | "USDC";
-    /** Human-friendly chain name where escrow lives (e.g. "BSC", "HyperEVM"). */
+    currency: "USDC" | "USDT" | "ETH" | "BNB" | "USD";
+    /** Human-friendly chain name where escrow lives (e.g. "Base", "BSC", "Arbitrum"). */
     chain?: string;
     escrowReleased?: boolean;
   };

@@ -11,7 +11,6 @@ import {
   Package,
 } from "lucide-react";
 import { motion, useReducedMotion } from "framer-motion";
-import Tilt from "react-parallax-tilt";
 import { GameBackdrop } from "@/components/boosts/GameBackdrop";
 import { cn } from "@/lib/utils/cn";
 import { useLocale } from "@/hooks/useLocale";
@@ -325,26 +324,7 @@ export function BoostCard({
       }}
       className="h-full"
     >
-      {reduced ? (
-        // Motion-sensitive users get a static card. WCAG 2.3.3.
-        linkContent
-      ) : (
-        <Tilt
-          tiltMaxAngleX={15}
-          tiltMaxAngleY={15}
-          glareEnable
-          glareMaxOpacity={0.25}
-          glareColor="#ffffff"
-          glarePosition="all"
-          glareBorderRadius="12px"
-          scale={1.05}
-          perspective={1000}
-          transitionSpeed={400}
-          className="h-full"
-        >
-          {linkContent}
-        </Tilt>
-      )}
+      {linkContent}
     </motion.div>
   );
 }

@@ -17,6 +17,12 @@ interface BoostsToolbarProps {
   onCustomize: () => void;
   resultCount: number;
   totalCount: number;
+  /**
+   * When false, hides the second row entirely (service-type pills,
+   * horizontal scroll affordance, and result count badge). Defaults to
+   * true so existing callers keep the original two-row layout.
+   */
+  showServiceFilter?: boolean;
 }
 
 /**
@@ -24,6 +30,9 @@ interface BoostsToolbarProps {
  * pills, sort dropdown, and the "Customize" trigger that opens the configurator
  * drawer. Replaces the old triple stack of HeroSearch + QuickFilterPills +
  * BoostsResultsHeader.
+ *
+ * The per-game pages pass `showServiceFilter={false}` because narrowing by
+ * service category isn't useful once you're already inside a specific game.
  */
 export function BoostsToolbar({
   query,
@@ -35,6 +44,7 @@ export function BoostsToolbar({
   onCustomize,
   resultCount,
   totalCount,
+  showServiceFilter = true,
 }: BoostsToolbarProps) {
   const services: Array<ServiceType | "All"> = ["All", ...serviceTypes];
 
@@ -46,7 +56,12 @@ export function BoostsToolbar({
         "bg-[var(--color-bg-deep)]/85 backdrop-blur-xl",
       )}
     >
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-3 space-y-3">
+      <div
+        className={cn(
+          "mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-3",
+          showServiceFilter && "space-y-3",
+        )}
+      >
         {/* Row 1: search + customize + sort */}
         <div className="flex items-center gap-2 sm:gap-3">
           <SearchInput value={query} onChange={onQueryChange} />
@@ -70,25 +85,28 @@ export function BoostsToolbar({
           <SortDropdown value={sort} onChange={onSortChange} />
         </div>
 
-        {/* Row 2: service-type pills + result count */}
-        <div className="flex items-center gap-3">
-          <div className="flex-1 min-w-0 overflow-x-auto -mx-1 px-1">
-            <div className="flex items-center gap-1.5 min-w-max">
-              {services.map((s) => (
-                <ServicePill
-                  key={s}
-                  label={s}
-                  active={serviceFilter === s}
-                  onClick={() => onServiceFilterChange(s)}
-                />
-              ))}
+        {/* Row 2: service-type pills + result count — omitted on per-game
+            pages where the category filter is meaningless. */}
+        {showServiceFilter && (
+          <div className="flex items-center gap-3">
+            <div className="flex-1 min-w-0 overflow-x-auto -mx-1 px-1">
+              <div className="flex items-center gap-1.5 min-w-max">
+                {services.map((s) => (
+                  <ServicePill
+                    key={s}
+                    label={s}
+                    active={serviceFilter === s}
+                    onClick={() => onServiceFilterChange(s)}
+                  />
+                ))}
+              </div>
             </div>
+            <span className="hidden sm:inline shrink-0 text-xs font-mono text-white/55 tabular-nums">
+              <span className="text-white font-bold">{resultCount}</span>
+              <span className="text-white/40"> / {totalCount}</span>
+            </span>
           </div>
-          <span className="hidden sm:inline shrink-0 text-xs font-mono text-white/55 tabular-nums">
-            <span className="text-white font-bold">{resultCount}</span>
-            <span className="text-white/40"> / {totalCount}</span>
-          </span>
-        </div>
+        )}
       </div>
     </div>
   );

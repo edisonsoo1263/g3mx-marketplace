@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { Fragment, Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
@@ -9,21 +9,15 @@ import {
   Trophy,
   Users,
   Coins,
-  Package,
-  ListOrdered,
-  Wallet,
-  Settings,
-  ShieldCheck,
-  HelpCircle,
+  UserCircle,
   Sparkles,
   X,
 } from "lucide-react";
 import { useSidebar } from "@/hooks/useSidebar";
 import { useAuth } from "@/hooks/useAuth";
-import { useOrders } from "@/hooks/useOrders";
-import { useMyListings } from "@/hooks/useMyListings";
-import { ACTIVE_STATUSES } from "@/lib/data/orders";
+import { useLocale } from "@/hooks/useLocale";
 import { cn } from "@/lib/utils/cn";
+import { BoostsAccordion } from "./BoostsAccordion";
 
 interface NavItem {
   href: string;
@@ -36,17 +30,6 @@ interface NavItem {
   subLabel?: string;
 }
 
-const mainLinks: NavItem[] = [
-  { href: "/", label: "Home", icon: Home },
-  { href: "/boosts", label: "Boosts", icon: Trophy },
-  { href: "/accounts", label: "Accounts", icon: Users, disabled: true, subLabel: "Coming soon" },
-  { href: "/topups", label: "Top-ups", icon: Coins, disabled: true, subLabel: "Coming soon" },
-];
-
-const supportLinks: NavItem[] = [
-  { href: "/escrow", label: "Escrow & Disputes", icon: ShieldCheck },
-  { href: "/help", label: "Help", icon: HelpCircle },
-];
 
 function isActive(pathname: string | null, href: string): boolean {
   if (!pathname) return false;
@@ -57,37 +40,35 @@ function isActive(pathname: string | null, href: string): boolean {
 export function Sidebar() {
   const { open, closeSidebar, collapsed } = useSidebar();
   const { isAuthenticated, loginWithWallet } = useAuth();
+  const { t } = useLocale();
   const pathname = usePathname();
   const router = useRouter();
-  const orders = useOrders();
-  const myListings = useMyListings();
 
   // On mobile the drawer is always full width. Collapsed mode only applies on lg+.
   const lgCollapsed = collapsed;
 
-  // Profile-section badges are derived from real data so the sidebar shows the
-  // user's actual queue at a glance. Badges hide entirely when count is 0.
-  const profileLinks: NavItem[] = useMemo(() => {
-    const activeOrders = orders.filter((o) =>
-      ACTIVE_STATUSES.includes(o.status),
-    ).length;
-    return [
-      {
-        href: "/account/orders",
-        label: "My Orders",
-        icon: Package,
-        badge: activeOrders > 0 ? String(activeOrders) : undefined,
-      },
-      {
-        href: "/account/listings",
-        label: "My Listings",
-        icon: ListOrdered,
-        badge: myListings.length > 0 ? String(myListings.length) : undefined,
-      },
-      { href: "/account/wallet", label: "Wallet", icon: Wallet },
-      { href: "/account/settings", label: "Settings", icon: Settings },
-    ];
-  }, [orders, myListings.length]);
+  const mainLinks: NavItem[] = [
+    { href: "/", label: t("sidebar.home"), icon: Home },
+    { href: "/boosts", label: t("sidebar.boosts"), icon: Trophy },
+    {
+      href: "/accounts",
+      label: t("sidebar.account"),
+      icon: Users,
+      disabled: true,
+      subLabel: t("sidebar.comingSoon"),
+    },
+    {
+      href: "/topups",
+      label: t("sidebar.topups"),
+      icon: Coins,
+      disabled: true,
+      subLabel: t("sidebar.comingSoon"),
+    },
+  ];
+
+  const profileLinks: NavItem[] = [
+    { href: "/account/settings", label: t("sidebar.profile"), icon: UserCircle },
+  ];
 
   function handleSellerGateway() {
     closeSidebar();
@@ -113,11 +94,13 @@ export function Sidebar() {
         )}
       />
 
-      {/* Sidebar — fixed overlay on mobile, sticky in-flow on lg+ */}
+      {/* Sidebar — fixed overlay on mobile, sticky in-flow on lg+.
+          Uses Archivo Black for every label and badge. Child elements
+          inherit unless they explicitly set their own font-family. */}
       <aside
         aria-label="Primary navigation"
         className={cn(
-          "z-50 flex flex-col shrink-0 w-[280px]",
+          "z-50 flex flex-col shrink-0 w-[280px] font-archivo",
           "bg-[var(--color-bg-panel)] border-r border-[var(--color-border-subtle)]",
           // Mobile: fixed, slides in/out. Always full width.
           "fixed top-0 left-0 h-full",
@@ -157,7 +140,7 @@ export function Sidebar() {
             />
             <span
               className={cn(
-                "font-display text-xl font-black tracking-tight text-white leading-none",
+                "text-xl font-black tracking-tight text-white leading-none",
                 lgCollapsed && "lg:hidden",
               )}
             >
@@ -185,30 +168,35 @@ export function Sidebar() {
         >
           <NavGroup collapsed={lgCollapsed}>
             {mainLinks.map((l) => (
-              <SidebarLink
-                key={l.href}
-                item={l}
-                active={isActive(pathname, l.href)}
-                collapsed={lgCollapsed}
-                onClick={closeSidebar}
-              />
+              <Fragment key={l.href}>
+                <SidebarLink
+                  item={l}
+                  active={isActive(pathname, l.href)}
+                  collapsed={lgCollapsed}
+                  onClick={closeSidebar}
+                />
+                {/* Inline category/game tree under the Boosts row.
+                    Only rendered when the user is actually on a /boosts
+                    route — on Home or other pages the row stays compact.
+                    Suspense is required because the accordion uses
+                    useSearchParams() to highlight the active game; without
+                    a boundary the app shell would CSR-bail on every page
+                    that mounts the Sidebar (including /_not-found). */}
+                {l.href === "/boosts" &&
+                  !lgCollapsed &&
+                  pathname?.startsWith("/boosts") && (
+                    <li aria-label="Boosts categories">
+                      <Suspense fallback={null}>
+                        <BoostsAccordion onNavigate={closeSidebar} />
+                      </Suspense>
+                    </li>
+                  )}
+              </Fragment>
             ))}
           </NavGroup>
 
-          <NavGroup title="Profile" collapsed={lgCollapsed}>
+          <NavGroup title={t("sidebar.profile")} collapsed={lgCollapsed}>
             {profileLinks.map((l) => (
-              <SidebarLink
-                key={l.href}
-                item={l}
-                active={isActive(pathname, l.href)}
-                collapsed={lgCollapsed}
-                onClick={closeSidebar}
-              />
-            ))}
-          </NavGroup>
-
-          <NavGroup title="Support" collapsed={lgCollapsed}>
-            {supportLinks.map((l) => (
               <SidebarLink
                 key={l.href}
                 item={l}
@@ -233,7 +221,7 @@ export function Sidebar() {
             title={lgCollapsed ? "List Your Service" : undefined}
             className={cn(
               "inline-flex items-center justify-center gap-2 cursor-pointer select-none",
-              "font-semibold tracking-tight text-[var(--color-text-inverse)]",
+              "font-bold tracking-tight text-[var(--color-text-inverse)]",
               "bg-[length:200%_100%] bg-[position:0%_50%]",
               "transition-[transform,background-position,box-shadow] duration-[var(--duration-normal)] ease-[var(--ease-out-expo)]",
               "hover:-translate-y-0.5 hover:bg-[position:100%_50%] active:translate-y-0",
@@ -250,10 +238,12 @@ export function Sidebar() {
             }}
           >
             <Sparkles className="size-5 shrink-0" />
-            <span className={cn(lgCollapsed && "lg:hidden")}>List Your Service</span>
+            <span className={cn(lgCollapsed && "lg:hidden")}>
+              {t("sidebar.listService")}
+            </span>
           </button>
           {!lgCollapsed && (
-            <div className="mt-3 text-[10px] font-mono uppercase tracking-[0.2em] text-white text-center">
+            <div className="mt-3 text-[10px] font-bold uppercase tracking-[0.2em] text-white text-center">
               G3MX · v0.1.0
             </div>
           )}
@@ -275,7 +265,7 @@ function NavGroup({
   return (
     <div>
       {title && !collapsed && (
-        <div className="px-3 pb-2 text-[10px] font-mono uppercase tracking-[0.3em] text-white">
+        <div className="px-3 pb-2 text-[10px] font-bold uppercase tracking-[0.3em] text-white">
           {title}
         </div>
       )}
@@ -321,10 +311,10 @@ function SidebarLink({
           <Icon className="size-5 shrink-0 text-white/30" />
           {!collapsed && (
             <>
-              <span className="flex-1 text-base leading-tight">
+              <span className="flex-1 text-base font-bold leading-tight">
                 {item.label}
                 {item.subLabel && (
-                  <span className="block text-[11px] font-mono uppercase tracking-wider text-white/30 mt-0.5">
+                  <span className="block text-[11px] font-semibold uppercase tracking-wider text-white/30 mt-0.5">
                     {item.subLabel}
                   </span>
                 )}
@@ -371,9 +361,11 @@ function SidebarLink({
               : "text-[var(--color-text-muted)] group-hover:text-[var(--color-neon-cyan)]",
           )}
         />
-        <span className={cn("flex-1 text-base", collapsed && "lg:hidden")}>{item.label}</span>
+        <span className={cn("flex-1 text-base font-bold", collapsed && "lg:hidden")}>
+          {item.label}
+        </span>
         {item.badge && !collapsed && (
-          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--color-neon-cyan)]/15 text-[var(--color-neon-cyan)] border border-[var(--color-neon-cyan)]/30">
+          <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--color-neon-cyan)]/15 text-[var(--color-neon-cyan)] border border-[var(--color-neon-cyan)]/30">
             {item.badge}
           </span>
         )}

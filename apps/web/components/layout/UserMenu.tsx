@@ -127,9 +127,9 @@ export function UserMenu({ user, onLogout }: UserMenuProps) {
           <AnimatePresence>
             {open && panelPos && (
               <>
-                {/* Modal backdrop — full-viewport dim + blur. 80% black
-                    keeps the page faintly visible behind (per "still can
-                    visible"); blur softens whatever shows through. */}
+                {/* Modal backdrop — light dim + soft blur. We keep the
+                    page clearly visible behind the panel and lean on the
+                    blur for focus instead of a heavy overlay. */}
                 <motion.div
                   key="user-menu-backdrop"
                   initial={{ opacity: 0 }}
@@ -137,7 +137,7 @@ export function UserMenu({ user, onLogout }: UserMenuProps) {
                   exit={{ opacity: 0 }}
                   transition={{ duration: 0.18 }}
                   onClick={() => setOpen(false)}
-                  className="fixed inset-0 z-[9998] bg-black/80 backdrop-blur-md"
+                  className="fixed inset-0 z-[9998] bg-black/35 backdrop-blur-sm"
                   aria-hidden
                 />
                 {/* Panel — positioned via getBoundingClientRect of the

@@ -26,7 +26,7 @@ We support six titles: **Valorant, Genshin Impact, Mobile Legends, League of Leg
 
 # Payments
 
-We accept both crypto and card. Default chain is **BSC** (BNB / USDT). Mainnet, Polygon, and Arbitrum are also wired. Whichever method the buyer chooses is locked in escrow at order time.
+We accept both crypto and card. Default chain is **Base** (ETH / USDC). Arbitrum and BSC are also supported. Whichever method the buyer chooses is locked in escrow at order time.
 
 # Auth
 

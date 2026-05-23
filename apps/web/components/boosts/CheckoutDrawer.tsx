@@ -5,6 +5,26 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import {
+  useAccount,
+  useBalance,
+  useChainId,
+  usePublicClient,
+  useReadContract,
+  useSwitchChain,
+  useWriteContract,
+} from "wagmi";
+import {
+  decodeEventLog,
+  erc20Abi,
+  formatEther,
+  maxUint256,
+  parseUnits,
+  type Address,
+  type Hex,
+} from "viem";
+import { primaryChain } from "@/lib/auth/wagmi";
+import {
+  AlertTriangle,
   ArrowRight,
   CheckCircle2,
   Clock,
@@ -31,21 +51,101 @@ import {
 } from "@/lib/data/userOrders";
 import { getLadder } from "@/lib/data/ranks";
 import type { BoostListing } from "@/lib/data/boostListings";
+import { G3MX_VAULT_ABI, VAULT_ADDRESS } from "@/lib/contracts/vault";
+import { USDC_ADDRESS, USDC_DEFAULT_DECIMALS } from "@/lib/contracts/usdc";
+
+/**
+ * Fallback seller wallet used during Phase 1 of the on-chain rollout.
+ * Routes escrow payouts to the platform's deployer address when a listing's
+ * `sellerWalletAddress` is not yet populated. Phase 2 makes this field
+ * required and populated by SellerWizard at listing creation time.
+ */
+const DEPLOYER_FALLBACK_SELLER =
+  "0xf60D31737aD5f7BF7E022fC618e2AB55D375BAC2" as Address;
+
+/**
+ * Block-explorer URL for the active primary chain. Resolves to Base Sepolia
+ * during beta (NEXT_PUBLIC_USE_TESTNET=1) and Base mainnet at launch — no
+ * code change needed when the env flag flips.
+ */
+function explorerTxUrl(hash: Hex): string {
+  const base =
+    primaryChain.blockExplorers?.default.url ?? "https://sepolia.basescan.org";
+  return `${base}/tx/${hash}`;
+}
+
+/**
+ * Minimum ETH balance required to safely cover an approve + createOrder pair
+ * at typical Base gas prices. Below this threshold the checkout button is
+ * disabled and a clear "top up gas" hint is rendered above the button —
+ * instead of letting MetaMask surface a vague "intrinsic gas too low" error
+ * after the user has already clicked. 0.0001 ETH is enough for ~6 txs on Base.
+ */
+const MIN_ETH_FOR_GAS_WEI = 100_000_000_000_000n; // 0.0001 ETH
+
+/** Faucet URL shown to testnet buyers who are out of gas. Empty on mainnet. */
+const GAS_TOPUP_URL = primaryChain.testnet
+  ? "https://www.alchemy.com/faucets/base-sepolia"
+  : "";
 
 interface Props {
   listing: BoostListing | null;
   onClose: () => void;
 }
 
-type Status = "idle" | "submitting" | "success" | "error";
+/**
+ * Tracks the multi-step on-chain checkout. Each non-terminal state maps to a
+ * MetaMask interaction or a pending block confirmation; the footer button
+ * label updates per-state so the buyer always knows what's happening.
+ */
+type Status =
+  | "idle"
+  | "switching"   // wallet on wrong chain — prompting switch to Base Sepolia
+  | "approving"   // first-time USDC.approve(vault) tx pending
+  | "locking"     // vault.createOrder tx pending
+  | "success"
+  | "error";
 
 export function CheckoutDrawer({ listing, onClose }: Props) {
   const reduced = useReducedMotion();
   const router = useRouter();
   const { user, isAuthenticated, loginWithWallet } = useAuth();
+  const { address } = useAccount();
+  const chainId = useChainId();
+  const { switchChainAsync } = useSwitchChain();
+  const publicClient = usePublicClient({ chainId: primaryChain.id });
+  const { writeContractAsync } = useWriteContract();
+  // Reactive read of the buyer's current USDC → vault allowance; refetched
+  // inside placeOrder() before the approve decision to avoid stale reads.
+  const usdcAllowanceRead = useReadContract({
+    address: USDC_ADDRESS,
+    abi: erc20Abi,
+    functionName: "allowance",
+    args: address ? [address, VAULT_ADDRESS] : undefined,
+    query: { enabled: Boolean(address) },
+  });
+  // Native ETH balance — pre-flight gas check so we never let a buyer click
+  // Pay when MetaMask is guaranteed to reject the tx for insufficient gas.
+  const ethBalanceRead = useBalance({
+    address,
+    chainId: primaryChain.id,
+    query: { enabled: Boolean(address) },
+  });
+  const ethBalanceWei = ethBalanceRead.data?.value;
+  const ethBalanceFormatted = ethBalanceWei
+    ? formatEther(ethBalanceWei)
+    : "0";
+  // Only flag as insufficient once we have a real reading — never block on a
+  // pending or failed balance fetch.
+  const hasInsufficientGas =
+    Boolean(address) &&
+    ethBalanceWei !== undefined &&
+    ethBalanceWei < MIN_ETH_FOR_GAS_WEI;
   const [status, setStatus] = useState<Status>("idle");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [orderId, setOrderId] = useState<string | null>(null);
+  const [vaultTxHash, setVaultTxHash] = useState<Hex | null>(null);
+  const [vaultOrderId, setVaultOrderId] = useState<bigint | null>(null);
   const [payment, setPayment] = useState<CheckoutPayment>(PAYMENT_OPTIONS[0]);
 
   // Reset internal state any time a different listing is loaded into the drawer
@@ -54,6 +154,8 @@ export function CheckoutDrawer({ listing, onClose }: Props) {
       setStatus("idle");
       setErrorMsg(null);
       setOrderId(null);
+      setVaultTxHash(null);
+      setVaultOrderId(null);
       setPayment(PAYMENT_OPTIONS[0]);
     }
   }, [listing]);
@@ -70,6 +172,8 @@ export function CheckoutDrawer({ listing, onClose }: Props) {
 
   async function placeOrder() {
     if (!listing) return;
+
+    // Require auth — trigger wallet login if not signed in yet.
     if (!isAuthenticated || !user) {
       try {
         await loginWithWallet();
@@ -78,9 +182,99 @@ export function CheckoutDrawer({ listing, onClose }: Props) {
       }
       return;
     }
-    setStatus("submitting");
+
+    // Phase 1 only wires USDC on Base. Other (token, chain) pairs stay
+    // UI-only until their vaults ship — guard against any non-USDC option
+    // sneaking through.
+    if (payment.currency !== "USDC" || payment.chain !== "Base") {
+      setStatus("error");
+      setErrorMsg(
+        `${payment.currency} on ${payment.chain} isn't live yet — please pick USDC on Base.`,
+      );
+      return;
+    }
+
+    if (!address) {
+      setStatus("error");
+      setErrorMsg("No wallet detected. Sign in with a wallet to continue.");
+      return;
+    }
+
+    if (!publicClient) {
+      setStatus("error");
+      setErrorMsg("Base Sepolia RPC unreachable. Try again in a moment.");
+      return;
+    }
+
     setErrorMsg(null);
+    setVaultTxHash(null);
+    setVaultOrderId(null);
+
     try {
+      // 1. Make sure the wallet is on Base Sepolia before any tx.
+      if (chainId !== primaryChain.id) {
+        setStatus("switching");
+        await switchChainAsync({ chainId: primaryChain.id });
+      }
+
+      const seller =
+        (listing.sellerWalletAddress as Address | undefined) ??
+        DEPLOYER_FALLBACK_SELLER;
+      const amount = parseUnits(
+        listing.priceUsd.toString(),
+        USDC_DEFAULT_DECIMALS,
+      );
+
+      // 2. Approve the vault to pull USDC if allowance is insufficient.
+      // Approve maxUint256 so the buyer only signs this once across all
+      // future purchases — standard practice for DEX/escrow integrations.
+      const allowanceRead = await usdcAllowanceRead.refetch();
+      const currentAllowance = (allowanceRead.data ?? 0n) as bigint;
+      if (currentAllowance < amount) {
+        setStatus("approving");
+        const approveHash = await writeContractAsync({
+          address: USDC_ADDRESS,
+          abi: erc20Abi,
+          functionName: "approve",
+          args: [VAULT_ADDRESS, maxUint256],
+        });
+        await publicClient.waitForTransactionReceipt({ hash: approveHash });
+      }
+
+      // 3. createOrder: locks USDC in the vault, emits OrderCreated.
+      setStatus("locking");
+      const createHash = await writeContractAsync({
+        address: VAULT_ADDRESS,
+        abi: G3MX_VAULT_ABI,
+        functionName: "createOrder",
+        args: [seller, amount],
+      });
+      setVaultTxHash(createHash);
+      const receipt = await publicClient.waitForTransactionReceipt({
+        hash: createHash,
+      });
+
+      // 4. Parse the on-chain orderId from the OrderCreated event for the
+      // success UI. Best-effort: if decoding fails for any log, skip it.
+      for (const log of receipt.logs) {
+        try {
+          const decoded = decodeEventLog({
+            abi: G3MX_VAULT_ABI,
+            data: log.data,
+            topics: log.topics,
+          });
+          if (decoded.eventName === "OrderCreated") {
+            setVaultOrderId((decoded.args as { orderId: bigint }).orderId);
+            break;
+          }
+        } catch {
+          // log isn't one of our events — ignore
+        }
+      }
+
+      // 5. Persist the off-chain Order record. The on-chain tx hash + orderId
+      // live in component state for the success UI; Phase 2 will add columns
+      // to the Supabase orders table so the two layers are linked.
       const order = buildOrderFromListing(
         listing,
         { id: user.id, walletAddress: user.walletAddress },
@@ -89,14 +283,16 @@ export function CheckoutDrawer({ listing, onClose }: Props) {
       const ok = await addOrder(order);
       if (!ok) {
         throw new Error(
-          "Couldn't save your order. Check your connection and try again.",
+          `Funds locked on-chain (tx ${createHash}), but we couldn't save the off-chain order. Please contact support with this hash.`,
         );
       }
       setOrderId(order.id);
       setStatus("success");
     } catch (err) {
       setStatus("error");
-      setErrorMsg(err instanceof Error ? err.message : "Could not place order.");
+      setErrorMsg(
+        err instanceof Error ? err.message : "Could not place order — try again.",
+      );
     }
   }
 
@@ -132,6 +328,8 @@ export function CheckoutDrawer({ listing, onClose }: Props) {
             {status === "success" && orderId ? (
               <SuccessState
                 orderId={orderId}
+                vaultOrderId={vaultOrderId}
+                vaultTxHash={vaultTxHash}
                 onView={() => {
                   onClose();
                   router.push("/account/orders");
@@ -148,6 +346,8 @@ export function CheckoutDrawer({ listing, onClose }: Props) {
                 payment={payment}
                 onPaymentChange={setPayment}
                 onConfirm={placeOrder}
+                hasInsufficientGas={hasInsufficientGas}
+                ethBalanceFormatted={ethBalanceFormatted}
               />
             )}
           </motion.aside>
@@ -206,6 +406,10 @@ interface BodyProps {
   payment: CheckoutPayment;
   onPaymentChange: (p: CheckoutPayment) => void;
   onConfirm: () => void;
+  /** True when the buyer's wallet has less than MIN_ETH_FOR_GAS_WEI. */
+  hasInsufficientGas: boolean;
+  /** Formatted ETH balance for display in the gas warning. */
+  ethBalanceFormatted: string;
 }
 
 function Body({
@@ -217,12 +421,17 @@ function Body({
   payment,
   onPaymentChange,
   onConfirm,
+  hasInsufficientGas,
+  ethBalanceFormatted,
 }: BodyProps) {
   const meta = gameMeta(listing.game);
   const ladder = getLadder(listing.game);
   const fromTier = ladder.tiers[listing.fromIdx];
   const toTier = ladder.tiers[listing.toIdx];
-  const submitting = status === "submitting";
+  // Any non-terminal status that's mid-transaction — keeps the button
+  // disabled and shows a spinner until the wallet finishes a step.
+  const submitting =
+    status === "switching" || status === "approving" || status === "locking";
   const accentColor = ACCENT_COLOR[meta.accent];
 
   return (
@@ -318,32 +527,59 @@ function Body({
           </div>
         </section>
 
-        {/* Payment method */}
+        {/* Payment method — bigger cards, visible selected state, clear chain */}
         <section>
-          <div className="text-[10px] font-mono uppercase tracking-[0.22em] text-white/55 mb-2">
+          <div className="text-[10px] font-mono uppercase tracking-[0.22em] text-white/55 mb-2.5">
             Pay with
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-2.5">
             {PAYMENT_OPTIONS.map((opt) => {
               const active =
                 opt.currency === payment.currency && opt.chain === payment.chain;
+              const isDisabled = opt.disabled === true;
               return (
                 <button
                   key={`${opt.currency}-${opt.chain}`}
                   type="button"
-                  onClick={() => onPaymentChange(opt)}
+                  disabled={isDisabled}
+                  onClick={() => {
+                    if (!isDisabled) onPaymentChange(opt);
+                  }}
                   className={cn(
-                    "flex items-center gap-3 px-3 py-2.5 rounded-lg cursor-pointer text-left",
-                    "border transition-[border-color,background-color]",
-                    active
-                      ? "border-[var(--color-neon-cyan)] bg-[var(--color-neon-cyan)]/10"
-                      : "border-[var(--color-border-subtle)] bg-[var(--color-bg-panel-elevated)]/40 hover:border-[var(--color-border-strong)]",
+                    "relative flex flex-col items-start gap-3 p-3.5 rounded-xl text-left",
+                    "border-2 transition-all duration-150",
+                    isDisabled
+                      ? "cursor-not-allowed opacity-50 border-[var(--color-border-subtle)] bg-[var(--color-bg-panel-elevated)]/30"
+                      : active
+                        ? "cursor-pointer border-[var(--color-neon-cyan)] bg-[var(--color-neon-cyan)]/10 shadow-[0_0_20px_oklch(78%_0.18_200_/_22%)]"
+                        : "cursor-pointer border-[var(--color-border-subtle)] bg-[var(--color-bg-panel-elevated)]/50 hover:border-[var(--color-border-strong)] hover:bg-[var(--color-bg-panel-elevated)]/80 active:scale-[0.985]",
                   )}
                 >
+                  {/* Top-right indicator: radio dot for selectable, "Soon" pill for disabled */}
+                  {isDisabled && opt.comingSoonLabel ? (
+                    <span className="absolute top-2.5 right-2.5 text-[9px] font-mono uppercase tracking-[0.18em] text-[var(--color-neon-amber)]/85 border border-[var(--color-neon-amber)]/40 rounded-full px-2 py-0.5">
+                      {opt.comingSoonLabel}
+                    </span>
+                  ) : (
+                    <span
+                      aria-hidden
+                      className={cn(
+                        "absolute top-3 right-3 grid place-items-center size-4 rounded-full border-2 transition-colors",
+                        active
+                          ? "border-[var(--color-neon-cyan)] bg-[var(--color-neon-cyan)]"
+                          : "border-[var(--color-border-strong)] bg-[var(--color-bg-panel)]",
+                      )}
+                    >
+                      {active && (
+                        <span className="size-1.5 rounded-full bg-[var(--color-bg-panel)]" />
+                      )}
+                    </span>
+                  )}
+                  {/* Token icon with network badge */}
                   <span className="relative shrink-0">
                     <span
                       aria-hidden
-                      className="grid place-items-center size-9 rounded-full overflow-hidden"
+                      className="grid place-items-center size-11 rounded-full overflow-hidden"
                       style={{
                         background: `${opt.accent}1f`,
                         border: `1px solid ${opt.accent}55`,
@@ -351,27 +587,31 @@ function Body({
                     >
                       <TokenIcon
                         symbol={opt.tokenSymbol}
-                        size={28}
+                        size={34}
                         variant="branded"
                       />
                     </span>
                     <span
                       aria-hidden
-                      className="absolute -bottom-0.5 -right-0.5 grid place-items-center size-[14px] rounded-full overflow-hidden border-2 border-[var(--color-bg-panel)] bg-[var(--color-bg-panel)]"
+                      className="absolute -bottom-1 -right-1 grid place-items-center size-[18px] rounded-full overflow-hidden border-2 border-[var(--color-bg-panel)] bg-[var(--color-bg-panel)]"
                     >
                       <NetworkIcon
                         name={opt.networkName}
-                        size={12}
+                        size={14}
                         variant="branded"
                       />
                     </span>
                   </span>
-                  <div className="leading-tight min-w-0">
-                    <div className="text-sm font-semibold text-white">
+                  {/* Token + chain labels */}
+                  <div className="leading-tight">
+                    <div className="text-base font-bold text-white">
                       {opt.currency}
                     </div>
-                    <div className="text-[10px] font-mono text-white/55 uppercase tracking-[0.18em]">
-                      on {opt.chain}
+                    <div className="text-[11px] text-white/65 mt-0.5">
+                      on{" "}
+                      <span className="text-white/85 font-semibold">
+                        {opt.chain}
+                      </span>
                     </div>
                   </div>
                 </button>
@@ -380,38 +620,71 @@ function Body({
           </div>
         </section>
 
-        {/* Pricing */}
-        <section className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-panel-elevated)]/60 p-4">
-          <div className="flex items-center justify-between text-sm mb-2">
-            <span className="text-white/65">Service price</span>
-            <span className="font-mono tabular-nums text-white">
-              ${listing.priceUsd.toFixed(2)}
+        {/* Pricing — large, glanceable amount instead of a line-item invoice */}
+        <section className="rounded-2xl border border-[var(--color-border-subtle)] bg-gradient-to-br from-[var(--color-bg-panel-elevated)]/80 to-[var(--color-bg-panel-elevated)]/40 p-5">
+          <div className="text-[10px] font-mono uppercase tracking-[0.22em] text-white/55">
+            You pay
+          </div>
+          <div className="mt-2 flex items-baseline gap-2 flex-wrap">
+            <span className="font-display text-4xl sm:text-5xl font-bold text-white tabular-nums leading-none">
+              {listing.priceUsd.toFixed(2)}
+            </span>
+            <span className="text-xl font-mono font-semibold text-white/85">
+              {payment.currency}
             </span>
           </div>
-          <div className="flex items-center justify-between text-sm mb-2">
-            <span className="text-white/65">Network · escrow fee</span>
-            <span className="font-mono text-white/65">included</span>
-          </div>
-          <div className="flex items-baseline justify-between pt-3 border-t border-[var(--color-border-subtle)]">
-            <span className="text-[10px] font-mono uppercase tracking-[0.22em] text-white/55">
-              Total
+          <div className="mt-2 flex items-center gap-2 text-xs">
+            <span className="font-mono text-white/55">
+              ≈ ${listing.priceUsd.toFixed(2)} USD
             </span>
-            <span className="font-display text-2xl font-bold text-white tabular-nums">
-              ${listing.priceUsd.toFixed(2)}{" "}
-              <span className="text-xs font-mono text-white/45 align-baseline">
-                {payment.currency} · {payment.chain}
-              </span>
+            <span className="text-white/25">·</span>
+            <span className="text-white/65">
+              on <span className="text-white/85 font-semibold">{payment.chain}</span>
             </span>
           </div>
-          <div className="mt-3 flex items-start gap-2 text-[11px] text-white/55 leading-relaxed">
-            <Lock className="size-3 mt-0.5 shrink-0 text-[var(--color-neon-cyan)]" />
+          <div className="mt-4 flex items-center justify-between pt-3 border-t border-[var(--color-border-subtle)]">
+            <span className="text-xs text-white/55">Network + escrow fee</span>
+            <span className="text-xs font-mono text-white/75">Included</span>
+          </div>
+          <div className="mt-3 flex items-start gap-2 text-[11px] text-white/60 leading-relaxed">
+            <Lock className="size-3.5 mt-0.5 shrink-0 text-[var(--color-neon-cyan)]" />
             <span>
-              Funds are held in 72-hour escrow and only release to the booster
-              after you sign off — or automatically if you don&apos;t respond.
+              Funds held in <span className="text-white/85">72-hour escrow</span> — released to the booster after you sign off, or automatically if you don&apos;t respond.
             </span>
           </div>
         </section>
 
+        {hasInsufficientGas && (
+          <div className="rounded-xl border border-[var(--color-neon-amber)]/40 bg-[var(--color-neon-amber)]/10 p-3 text-xs leading-relaxed">
+            <div className="flex items-center gap-1.5 font-semibold text-[var(--color-neon-amber)]">
+              <AlertTriangle className="size-3.5" />
+              Not enough ETH for gas
+            </div>
+            <div className="mt-1.5 text-white/65">
+              Your wallet has{" "}
+              <span className="font-mono text-white/85">
+                {ethBalanceFormatted} ETH
+              </span>{" "}
+              — you need a small amount of ETH on{" "}
+              <span className="text-white/85">{primaryChain.name}</span> to pay
+              network fees, separate from your USDC.
+            </div>
+            {GAS_TOPUP_URL && (
+              <div className="mt-1.5 text-white/70">
+                Get free testnet ETH from{" "}
+                <a
+                  href={GAS_TOPUP_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline text-[var(--color-neon-cyan)] hover:brightness-110"
+                >
+                  alchemy.com faucet
+                </a>
+                .
+              </div>
+            )}
+          </div>
+        )}
         {errorMsg && (
           <div className="rounded-xl border border-[var(--color-danger)]/40 bg-[var(--color-danger)]/10 p-3 text-xs text-[var(--color-danger)]">
             {errorMsg}
@@ -430,27 +703,43 @@ function Body({
         <button
           type="button"
           onClick={onConfirm}
-          disabled={submitting}
+          disabled={submitting || (isAuthenticated && hasInsufficientGas)}
           className={cn(
-            "w-full inline-flex items-center justify-center gap-2 h-12 rounded-full",
-            "text-sm font-semibold text-[var(--color-text-inverse)] cursor-pointer",
-            "bg-[var(--color-neon-cyan)] hover:brightness-110 active:scale-[0.99]",
-            "transition-[filter,transform] duration-150",
-            "disabled:opacity-60 disabled:cursor-not-allowed disabled:active:scale-100",
+            "w-full inline-flex items-center justify-center gap-2.5 h-14 rounded-2xl",
+            "text-base font-bold text-[var(--color-text-inverse)] cursor-pointer",
+            "bg-[var(--color-neon-cyan)] hover:brightness-110 active:scale-[0.985]",
+            "shadow-[0_4px_24px_oklch(78%_0.18_200_/_28%)] hover:shadow-[0_6px_28px_oklch(78%_0.18_200_/_42%)]",
+            "transition-[filter,transform,box-shadow] duration-150",
+            "disabled:opacity-60 disabled:cursor-not-allowed disabled:active:scale-100 disabled:shadow-none",
           )}
         >
-          {submitting ? (
+          {status === "switching" ? (
             <>
-              <Loader2 className="size-4 animate-spin" />
-              Locking funds in escrow…
+              <Loader2 className="size-5 animate-spin" />
+              Switching to {primaryChain.name}…
             </>
-          ) : isAuthenticated ? (
+          ) : status === "approving" ? (
             <>
-              <Lock className="size-4" /> Confirm & lock ${listing.priceUsd.toFixed(2)}
+              <Loader2 className="size-5 animate-spin" />
+              Approving {payment.currency}…
+            </>
+          ) : status === "locking" ? (
+            <>
+              <Loader2 className="size-5 animate-spin" />
+              Locking in escrow…
+            </>
+          ) : !isAuthenticated ? (
+            <>
+              <Wallet className="size-5" /> Sign in to pay
+            </>
+          ) : hasInsufficientGas ? (
+            <>
+              <AlertTriangle className="size-5" /> Add ETH to continue
             </>
           ) : (
             <>
-              <Wallet className="size-4" /> Sign in to place order
+              <Lock className="size-5" />
+              Pay {listing.priceUsd.toFixed(2)} {payment.currency}
             </>
           )}
         </button>
@@ -463,10 +752,14 @@ function Body({
 
 function SuccessState({
   orderId,
+  vaultOrderId,
+  vaultTxHash,
   onView,
   onClose,
 }: {
   orderId: string;
+  vaultOrderId: bigint | null;
+  vaultTxHash: Hex | null;
   onView: () => void;
   onClose: () => void;
 }) {
@@ -484,6 +777,25 @@ function SuccessState({
       <div className="mt-3 px-3 py-1.5 rounded-md border border-[var(--color-border-subtle)] bg-[var(--color-bg-panel-elevated)] text-[11px] font-mono text-white/70">
         {orderId}
       </div>
+      {vaultOrderId !== null && (
+        <div className="mt-2 text-[10px] text-white/55">
+          on-chain order{" "}
+          <span className="font-mono text-white/80">
+            #{vaultOrderId.toString()}
+          </span>
+        </div>
+      )}
+      {vaultTxHash && (
+        <a
+          href={explorerTxUrl(vaultTxHash)}
+          target="_blank"
+          rel="noreferrer"
+          className="mt-1 inline-flex items-center gap-1 text-[10px] font-mono text-[var(--color-neon-cyan)] hover:underline"
+        >
+          tx {vaultTxHash.slice(0, 10)}…{vaultTxHash.slice(-6)}
+          <ExternalLink className="size-2.5" />
+        </a>
+      )}
       <div className="mt-6 grid grid-cols-2 gap-2 w-full max-w-[280px]">
         <button
           type="button"
@@ -572,22 +884,30 @@ interface PaymentOption extends CheckoutPayment {
   /** web3icons network id (lowercase, hyphenated). */
   networkName: string;
   accent: string;
+  /** Greyed-out + non-selectable when its vault isn't deployed yet. */
+  disabled?: boolean;
+  /** Label rendered as a chip on disabled options (e.g. "Coming soon"). */
+  comingSoonLabel?: string;
 }
 
 const PAYMENT_OPTIONS: PaymentOption[] = [
+  {
+    currency: "USDC",
+    chain: "Base",
+    tokenSymbol: "USDC",
+    networkName: "base",
+    accent: "var(--color-neon-cyan)",
+  },
   {
     currency: "USDT",
     chain: "BSC",
     tokenSymbol: "USDT",
     networkName: "bsc",
     accent: "var(--color-neon-amber)",
-  },
-  {
-    currency: "HYPE",
-    chain: "HyperEVM",
-    tokenSymbol: "HYPE",
-    networkName: "hyperliquid",
-    accent: "var(--color-neon-cyan)",
+    // BSC vault isn't deployed yet — keep the option visible so users know
+    // it's coming, but block selection so checkout can't try to use it.
+    disabled: true,
+    comingSoonLabel: "Soon",
   },
 ];
 

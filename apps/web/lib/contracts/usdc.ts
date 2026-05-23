@@ -2,7 +2,8 @@
 // approve / allowance / balanceOf / decimals on the frontend; transfer
 // always flows through the vault, never the user calling USDC directly.
 
-import { useReadContract, useWriteContract } from "wagmi";
+import { useChainId, useReadContract, useWriteContract } from "wagmi";
+import { base, baseSepolia } from "viem/chains";
 import { erc20Abi, type Address } from "viem";
 
 /** Circle USDC, per chain. Source of truth: https://developers.circle.com/stablecoins/usdc-on-test-networks */
@@ -39,6 +40,39 @@ export function useUsdcBalance(address: Address | undefined) {
     functionName: "balanceOf",
     args: address ? [address] : undefined,
     query: { enabled: Boolean(address) },
+  });
+}
+
+/**
+ * Resolves the USDC contract address for a given EVM chain id. Returns
+ * undefined for chains we don't carry an address for (currently anything
+ * other than Base mainnet + Base Sepolia).
+ */
+export function usdcAddressForChain(chainId: number): Address | undefined {
+  if (chainId === base.id) return USDC_ADDRESSES.base;
+  if (chainId === baseSepolia.id) return USDC_ADDRESSES.baseSepolia;
+  return undefined;
+}
+
+/**
+ * USDC balance read against the wallet's currently active chain — not the
+ * build-time USDC_ADDRESS constant. Use this for display surfaces (wallet
+ * chip, top-up screens) where the user expects to see balance on whatever
+ * network their wallet happens to be on right now.
+ *
+ * For the vault flow, keep using `useUsdcBalance` — that one is pinned to
+ * the marketplace's configured chain so approve/createOrder math lines up.
+ */
+export function useUsdcBalanceOnCurrentChain(address: Address | undefined) {
+  const chainId = useChainId();
+  const usdc = usdcAddressForChain(chainId);
+  return useReadContract({
+    address: usdc,
+    abi: erc20Abi,
+    functionName: "balanceOf",
+    args: address ? [address] : undefined,
+    chainId,
+    query: { enabled: Boolean(address && usdc) },
   });
 }
 

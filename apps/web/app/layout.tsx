@@ -1,5 +1,10 @@
 import type { Metadata } from "next";
-import { Inter, Space_Grotesk, JetBrains_Mono } from "next/font/google";
+import {
+  Inter,
+  Space_Grotesk,
+  JetBrains_Mono,
+  Archivo_Black,
+} from "next/font/google";
 import "./globals.css";
 import { Providers } from "./providers";
 import { Sidebar } from "@/components/layout/Sidebar";
@@ -14,6 +19,14 @@ const display = Space_Grotesk({
 const mono = JetBrains_Mono({
   subsets: ["latin"],
   variable: "--font-mono-google",
+  display: "swap",
+});
+// Archivo Black ships as a single static weight (400). The name implies
+// the visual blackness; there's no 700/900 weight file to fetch.
+const archivoBlack = Archivo_Black({
+  subsets: ["latin"],
+  weight: "400",
+  variable: "--font-archivo-google",
   display: "swap",
 });
 
@@ -43,7 +56,10 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${inter.variable} ${display.variable} ${mono.variable}`}>
+    <html
+      lang="en"
+      className={`${inter.variable} ${display.variable} ${mono.variable} ${archivoBlack.variable}`}
+    >
       <body>
         <Providers>
           <div className="lg:flex min-h-screen">

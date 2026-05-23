@@ -25,6 +25,9 @@ build/
 # Claude Code worktrees + agent state (per-machine, never commit)
 .claude/
 
+# OMC (oh-my-claudecode) agent state (per-machine, never commit/deploy)
+.omc/
+
 # Vercel project link (per-machine, never commit)
 .vercel/
 
@@ -50,3 +53,5 @@ typechain-types/
 # Prisma
 *.db
 *.db-journal
+.vercel
+.env*.local

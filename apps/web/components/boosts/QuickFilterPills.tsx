@@ -1,6 +1,15 @@
 "use client";
 
-import { Sparkles, Trophy, Calendar, Users, GraduationCap, Target, Zap } from "lucide-react";
+import {
+  Sparkles,
+  Trophy,
+  Calendar,
+  Users,
+  GraduationCap,
+  Target,
+  Zap,
+  Wrench,
+} from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { serviceTypes, type ServiceType } from "@/lib/data/boostListings";
 
@@ -9,7 +18,7 @@ interface QuickFilterPillsProps {
   onChange: (next: ServiceType | "All") => void;
 }
 
-const iconMap: Record<ServiceType | "All", React.ComponentType<{ className?: string }>> = {
+const iconMap: Record<string, React.ComponentType<{ className?: string }>> = {
   All: Sparkles,
   "Rank Boost": Trophy,
   "Placement Matches": Target,
@@ -26,7 +35,7 @@ export function QuickFilterPills({ active, onChange }: QuickFilterPillsProps) {
     <div className="overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0">
       <div className="flex items-center gap-2 min-w-max sm:min-w-0 sm:flex-wrap">
         {items.map((s) => {
-          const Icon = iconMap[s];
+          const Icon = iconMap[s] ?? Wrench;
           const isActive = s === active;
           return (
             <button

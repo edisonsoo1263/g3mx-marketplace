@@ -13,6 +13,12 @@ interface BoostConfiguratorProps {
   fromIdx: number;
   toIdx: number;
   onChange: (next: { fromIdx: number; toIdx: number }) => void;
+  /**
+   * Called when the user clicks the "Find boosters" CTA. Lets the parent
+   * close the configurator drawer (and optionally scroll to the listings
+   * grid) — the rank range is already lifted into parent state via onChange.
+   */
+  onCommit?: () => void;
 }
 
 /**
@@ -32,6 +38,7 @@ export function BoostConfigurator({
   fromIdx,
   toIdx,
   onChange,
+  onCommit,
 }: BoostConfiguratorProps) {
   const ladder = getLadder(gameSlug);
   const game = games.find((g) => g.slug === gameSlug);
@@ -82,6 +89,7 @@ export function BoostConfigurator({
         fromTier={fromTier}
         toTier={toTier}
         tiersClimbed={Math.max(0, toIdx - fromIdx)}
+        onCommit={onCommit}
       />
 
       {/* Rank picker panel */}
@@ -278,9 +286,10 @@ interface CalcCardProps {
   fromTier: RankTier;
   toTier: RankTier;
   tiersClimbed: number;
+  onCommit?: () => void;
 }
 
-function CalcCard({ calc, fromTier, toTier, tiersClimbed }: CalcCardProps) {
+function CalcCard({ calc, fromTier, toTier, tiersClimbed, onCommit }: CalcCardProps) {
   const reduced = useReducedMotion();
   const empty = tiersClimbed === 0;
 
@@ -360,7 +369,12 @@ function CalcCard({ calc, fromTier, toTier, tiersClimbed }: CalcCardProps) {
         <span>72h escrow · refund if SLA missed</span>
       </div>
 
-      <Button size="md" className="w-full" disabled={empty}>
+      <Button
+        size="md"
+        className="w-full"
+        disabled={empty}
+        onClick={empty ? undefined : onCommit}
+      >
         <Trophy className="size-4" /> {empty ? "Set a higher target" : "Find boosters"}
       </Button>
     </div>

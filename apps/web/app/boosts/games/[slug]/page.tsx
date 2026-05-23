@@ -170,6 +170,7 @@ function PerGameBoostsContent() {
             onCustomize={() => gameHasLadder && setDrawerOpen(true)}
             resultCount={visible.length}
             totalCount={totalForGame}
+            showServiceFilter={false}
           />
         </div>
 

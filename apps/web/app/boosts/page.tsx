@@ -1,279 +1,320 @@
 "use client";
 
-import { Suspense, useMemo, useState } from "react";
-import { useSearchParams } from "next/navigation";
-import { Search, Sparkles, ArrowRight } from "lucide-react";
 import Link from "next/link";
+import {
+  ArrowRight,
+  ShieldCheck,
+  Trophy,
+  Gamepad2,
+  Wallet,
+  Sparkles,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
+import { motion, useReducedMotion } from "framer-motion";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/sections/Footer";
-import { BoostsPageHeader } from "@/components/boosts/BoostsPageHeader";
-import { DbGameShowcase } from "@/components/boosts/DbGameShowcase";
-import { ActiveGameBanner } from "@/components/boosts/ActiveGameBanner";
-import { BoostsToolbar } from "@/components/boosts/BoostsToolbar";
-import { BoostConfigurator } from "@/components/boosts/BoostConfigurator";
-import { ConfiguratorDrawer } from "@/components/boosts/ConfiguratorDrawer";
-import { BoostCard } from "@/components/boosts/BoostCard";
-import { RecentlyCompletedTicker } from "@/components/boosts/RecentlyCompletedTicker";
 import { Button } from "@/components/ui/Button";
-import { type BoostListing, type ServiceType } from "@/lib/data/boostListings";
-import { getLadder, hasLadder, type SortOption } from "@/lib/data/ranks";
-import { useListings } from "@/hooks/useListings";
-import { useDbGames } from "@/hooks/useDbGames";
-import { pickGameName } from "@/lib/types/games";
-
-const DEFAULT_GAME = "valorant";
+import { useLocale } from "@/hooks/useLocale";
+import { cn } from "@/lib/utils/cn";
 
 /**
- * useSearchParams() forces this route into client-side rendering during
- * prerender, so Next.js 15 requires a Suspense boundary wrapping any
- * component that calls it. Splitting the page into a thin default export
- * + an inner BoostsPageContent satisfies that requirement.
+ * Boosts Introduction page — the new /boosts entry surface.
+ *
+ * Structure:
+ *   1. Hero          — eyebrow + headline + subtitle + dual CTA
+ *   2. Stats strip   — 3 trust signals (games, escrow, fee)
+ *   3. How it works  — 3-step path to a purchase
+ *   4. Final CTA     — repeat the primary action at the bottom
+ *
+ * Content lives entirely in dictionaries.ts (boostsIntro.*). The page
+ * is presentational — no data fetching beyond the locale hook.
+ *
+ * The actual game grid lives at /boosts/games. The legacy state-driven
+ * single-page experience that used to live at /boosts has been split:
+ *   - Game picker  → /boosts/games
+ *   - Per-game     → /boosts/games/[slug]
+ *   - Listing PDP  → /boosts/[id]   (unchanged)
  */
-export default function BoostsPage() {
-  return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-[var(--color-bg-deep)]" aria-hidden />
-      }
-    >
-      <BoostsPageContent />
-    </Suspense>
-  );
-}
+export default function BoostsIntroductionPage() {
+  const { t } = useLocale();
+  const reduced = useReducedMotion();
 
-function BoostsPageContent() {
-  const searchParams = useSearchParams();
-  const { games: dbGames } = useDbGames();
-
-  // Pre-select the game when arriving via /boosts?game=<slug> from the hero
-  // game pills. Falls back to the default if the param is missing.
-  const initialGame = useMemo(() => {
-    const param = searchParams.get("game");
-    return param || DEFAULT_GAME;
-  }, [searchParams]);
-
-  const [game, setGame] = useState<string>(initialGame);
-  const [{ fromIdx, toIdx }, setRanks] = useState(() => {
-    const ladder = getLadder(initialGame);
-    return { fromIdx: 0, toIdx: Math.min(ladder.tiers.length - 1, 4) };
-  });
-  const [serviceFilter, setServiceFilter] = useState<ServiceType | "All">("All");
-  const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<SortOption>("popular");
-  const [drawerOpen, setDrawerOpen] = useState(false);
-
-  // Merged feed: seller-published listings (newest first) + seed catalog.
-  const allListings = useListings();
-  const gameHasLadder = hasLadder(game);
-
-  function changeGame(slug: string) {
-    setGame(slug);
-    if (hasLadder(slug)) {
-      const ladder = getLadder(slug);
-      setRanks({ fromIdx: 0, toIdx: Math.min(ladder.tiers.length - 1, 4) });
-    } else {
-      // Reset to an inert range — downstream filter still works but the
-      // configurator UI is hidden because the ladder isn't meaningful here.
-      setRanks({ fromIdx: 0, toIdx: 0 });
-    }
-  }
-
-  function resetFilters() {
-    setQuery("");
-    setServiceFilter("All");
-    if (gameHasLadder) {
-      const ladder = getLadder(game);
-      setRanks({ fromIdx: 0, toIdx: Math.min(ladder.tiers.length - 1, 4) });
-    }
-  }
-
-  // Live count of listings per game — drives the badge on each game card.
-  const countsByGame = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const l of allListings) {
-      counts[l.game] = (counts[l.game] ?? 0) + 1;
-    }
-    return counts;
-  }, [allListings]);
-
-  const visible = useMemo(
-    () =>
-      sortListings(
-        applyFilters(
-          allListings,
-          game,
-          fromIdx,
-          toIdx,
-          serviceFilter,
-          query,
-          gameHasLadder,
-        ),
-        sort,
-      ),
-    [allListings, game, fromIdx, toIdx, serviceFilter, query, sort, gameHasLadder],
-  );
-
-  const totalForGame = countsByGame[game] ?? 0;
-  const activeGameName =
-    dbGames.find((g) => g.slug === game)?.name &&
-    pickGameName(dbGames.find((g) => g.slug === game)!.name);
+  const fadeUp = {
+    hidden: { opacity: 0, y: 16 },
+    visible: { opacity: 1, y: 0 },
+  };
 
   return (
     <>
       <Navbar />
       <main>
-        <BoostsPageHeader />
-
-        {/* DB-driven game picker with search + category filters + lazy icons */}
-        <DbGameShowcase
-          active={game}
-          onChange={changeGame}
-          countsByGame={countsByGame}
-        />
-
-        {/* Sticky filter bar */}
-        <div className="mt-6">
-          <BoostsToolbar
-            query={query}
-            onQueryChange={setQuery}
-            serviceFilter={serviceFilter}
-            onServiceFilterChange={setServiceFilter}
-            sort={sort}
-            onSortChange={setSort}
-            onCustomize={() => gameHasLadder && setDrawerOpen(true)}
-            resultCount={visible.length}
-            totalCount={totalForGame}
+        {/* ── Hero ─────────────────────────────────────────────── */}
+        <section
+          className="relative mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 pt-16 md:pt-24 pb-12 md:pb-16 text-center"
+          aria-labelledby="intro-heading"
+        >
+          {/* Decorative ambient glow */}
+          <span
+            aria-hidden
+            className="absolute -top-12 left-1/2 -translate-x-1/2 size-[420px] rounded-full pointer-events-none blur-3xl opacity-30"
+            style={{ background: "var(--color-neon-cyan)" }}
           />
-        </div>
+          <span
+            aria-hidden
+            className="absolute top-24 left-[12%] size-48 rounded-full pointer-events-none blur-3xl opacity-25"
+            style={{ background: "var(--color-neon-magenta)" }}
+          />
 
-        {/* Active-game accent banner */}
-        <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 mt-6">
-          <ActiveGameBanner gameSlug={game} count={visible.length} />
-        </section>
-
-        {/* Listings grid — main attraction */}
-        <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 mt-6 pb-16">
-          {visible.length === 0 ? (
-            <EmptyState
-              gameName={activeGameName ?? "this game"}
-              gameSlug={game}
-              hasLadder={gameHasLadder}
-              onReset={resetFilters}
-            />
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 md:gap-5">
-              {visible.map((l, i) => (
-                <BoostCard key={l.id} listing={l} index={i} />
-              ))}
+          <motion.div
+            variants={fadeUp}
+            initial={reduced ? false : "hidden"}
+            animate="visible"
+            transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+            className="relative"
+          >
+            <div className="inline-flex items-center gap-2 px-3 h-7 rounded-full bg-[var(--color-neon-cyan)]/10 border border-[var(--color-neon-cyan)]/30 text-[10px] font-mono uppercase tracking-[0.3em] text-[var(--color-neon-cyan)]">
+              <Sparkles className="size-3" aria-hidden />
+              {t("boostsIntro.eyebrow")}
             </div>
-          )}
+            <h1
+              id="intro-heading"
+              className="mt-5 font-display text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-black text-white leading-[1.05] tracking-tight"
+            >
+              {t("boostsIntro.title")}
+            </h1>
+            <p className="mt-5 mx-auto max-w-2xl text-base md:text-lg text-white/70 leading-relaxed">
+              {t("boostsIntro.subtitle")}
+            </p>
+            <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+              <Link
+                href="/boosts/games"
+                aria-label={t("boostsIntro.cta.browse")}
+                className="cta-explore group relative inline-flex items-center justify-center gap-2.5 h-14 px-8 rounded-full font-display font-bold text-lg cursor-pointer select-none tracking-tight overflow-hidden"
+              >
+                <span aria-hidden className="cta-explore-sheen" />
+                <Zap className="relative size-5" strokeWidth={2.5} />
+                <span className="relative">
+                  {t("boostsIntro.cta.browse")}
+                </span>
+                <ArrowRight
+                  className="relative size-5 transition-transform duration-300 group-hover:translate-x-1"
+                  strokeWidth={2.5}
+                />
+              </Link>
+              <Link
+                href="/sell/onboarding"
+                aria-label={t("boostsIntro.cta.list")}
+              >
+                <Button variant="secondary" size="lg">
+                  {t("boostsIntro.cta.list")}
+                </Button>
+              </Link>
+            </div>
+          </motion.div>
         </section>
 
-        <RecentlyCompletedTicker />
+        {/* ── Stats strip ──────────────────────────────────────── */}
+        <section
+          className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 pb-12"
+          aria-label="Marketplace stats"
+        >
+          <dl className="grid grid-cols-3 gap-3 md:gap-6 rounded-2xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-panel)]/60 backdrop-blur-md p-4 md:p-6">
+            <Stat
+              value="39"
+              label={t("boostsIntro.stat.games")}
+              icon={Gamepad2}
+              accent="cyan"
+            />
+            <Stat
+              value="72h"
+              label={t("boostsIntro.stat.escrow")}
+              icon={ShieldCheck}
+              accent="magenta"
+            />
+            <Stat
+              value="1%"
+              label={t("boostsIntro.stat.fee")}
+              icon={Wallet}
+              accent="amber"
+            />
+          </dl>
+        </section>
+
+        {/* ── How it works ─────────────────────────────────────── */}
+        <section
+          className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-12 md:py-20"
+          aria-labelledby="how-heading"
+        >
+          <header className="mb-8 md:mb-10 text-center">
+            <div className="text-[10px] font-mono uppercase tracking-[0.3em] text-white/45 mb-2">
+              How it works
+            </div>
+            <h2
+              id="how-heading"
+              className="font-display text-2xl md:text-3xl lg:text-4xl font-black text-white"
+            >
+              Three steps to climb
+            </h2>
+          </header>
+
+          <ol
+            role="list"
+            className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6"
+          >
+            <Step
+              n={1}
+              icon={Gamepad2}
+              title={t("boostsIntro.step1.title")}
+              body={t("boostsIntro.step1.body")}
+              reduced={!!reduced}
+            />
+            <Step
+              n={2}
+              icon={Trophy}
+              title={t("boostsIntro.step2.title")}
+              body={t("boostsIntro.step2.body")}
+              reduced={!!reduced}
+            />
+            <Step
+              n={3}
+              icon={ShieldCheck}
+              title={t("boostsIntro.step3.title")}
+              body={t("boostsIntro.step3.body")}
+              reduced={!!reduced}
+            />
+          </ol>
+        </section>
+
+        {/* ── Final CTA ────────────────────────────────────────── */}
+        <section
+          className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8 pb-20 md:pb-28 text-center"
+          aria-label="Final call to action"
+        >
+          <div className="rounded-2xl border border-[var(--color-border-strong)] bg-[var(--color-bg-panel)] p-8 md:p-10 relative overflow-hidden">
+            <span
+              aria-hidden
+              className="absolute -top-12 -right-12 size-40 rounded-full pointer-events-none blur-2xl opacity-40"
+              style={{ background: "var(--color-neon-cyan)" }}
+            />
+            <h3 className="relative font-display text-2xl md:text-3xl font-bold text-white">
+              Ready to climb?
+            </h3>
+            <p className="relative mt-2 text-sm md:text-base text-white/65">
+              Browse live listings from verified pros.
+            </p>
+            <div className="relative mt-6 flex justify-center">
+              <Link
+                href="/boosts/games"
+                aria-label={t("boostsIntro.cta.browse")}
+                className="cta-explore group relative inline-flex items-center justify-center gap-2.5 h-14 px-8 rounded-full font-display font-bold text-lg cursor-pointer select-none tracking-tight overflow-hidden"
+              >
+                <span aria-hidden className="cta-explore-sheen" />
+                <Zap className="relative size-5" strokeWidth={2.5} />
+                <span className="relative">
+                  {t("boostsIntro.cta.browse")}
+                </span>
+                <ArrowRight
+                  className="relative size-5 transition-transform duration-300 group-hover:translate-x-1"
+                  strokeWidth={2.5}
+                />
+              </Link>
+            </div>
+          </div>
+        </section>
       </main>
       <Footer />
-
-      {/* Customize-boost drawer — only mounted for games with a real ladder */}
-      {gameHasLadder && (
-        <ConfiguratorDrawer
-          open={drawerOpen}
-          onClose={() => setDrawerOpen(false)}
-        >
-          <BoostConfigurator
-            gameSlug={game}
-            fromIdx={fromIdx}
-            toIdx={toIdx}
-            onChange={setRanks}
-          />
-        </ConfiguratorDrawer>
-      )}
     </>
   );
 }
 
-interface EmptyStateProps {
-  gameName: string;
-  gameSlug: string;
-  hasLadder: boolean;
-  onReset: () => void;
+// ── Atoms ───────────────────────────────────────────────────────
+
+interface StatProps {
+  value: string;
+  label: string;
+  icon: LucideIcon;
+  accent: "cyan" | "magenta" | "amber";
 }
 
-function EmptyState({ gameName, gameSlug, hasLadder: ladder, onReset }: EmptyStateProps) {
+function Stat({ value, label, icon: Icon, accent }: StatProps) {
+  const accentVar =
+    accent === "cyan"
+      ? "var(--color-neon-cyan)"
+      : accent === "magenta"
+        ? "var(--color-neon-magenta)"
+        : "var(--color-neon-amber)";
   return (
-    <div className="rounded-2xl border border-dashed border-[var(--color-border-strong)] bg-[var(--color-bg-panel)]/40 p-10 md:p-14 text-center">
-      <div className="mx-auto grid place-items-center size-14 rounded-full bg-[var(--color-bg-panel-elevated)] border border-[var(--color-border-subtle)] mb-4">
-        <Search className="size-6 text-[var(--color-text-muted)]" />
-      </div>
-      <h3 className="font-display text-xl font-bold text-white">
-        No {gameName} boosts match these filters yet
-      </h3>
-      <p className="mt-2 text-sm md:text-base text-white/65 max-w-md mx-auto">
-        {ladder
-          ? "Try widening your search, or be the first booster to list — your service shows up here immediately and gets a featured slot during open beta."
-          : "We just added this game to the catalog — no sellers have listed against it yet. Be the first and grab the featured slot during open beta."}
-      </p>
-      <div className="mt-6 inline-flex flex-wrap items-center justify-center gap-2">
-        {ladder && (
-          <Button variant="secondary" size="sm" onClick={onReset}>
-            <Sparkles className="size-4" /> Reset filters
-          </Button>
-        )}
-        <Link href={`/games/${gameSlug}`}>
-          <Button variant="secondary" size="sm">
-            View game details
-          </Button>
-        </Link>
-        <Link href="/sell/onboarding">
-          <Button size="sm">
-            List your service <ArrowRight className="size-4" />
-          </Button>
-        </Link>
-      </div>
+    <div className="flex flex-col items-center text-center gap-1.5">
+      <Icon
+        aria-hidden
+        className="size-5 md:size-6"
+        style={{ color: accentVar }}
+      />
+      <dt className="text-[10px] md:text-[11px] font-mono uppercase tracking-[0.18em] text-white/55 order-2">
+        {label}
+      </dt>
+      <dd
+        className="font-display text-2xl md:text-4xl font-black text-white tabular-nums leading-none order-1"
+        style={{ textShadow: `0 0 24px ${accentVar}66` }}
+      >
+        {value}
+      </dd>
     </div>
   );
 }
 
-// ── Filter / sort logic ───────────────────────────────────────
-
-function applyFilters(
-  listings: BoostListing[],
-  game: string,
-  fromIdx: number,
-  toIdx: number,
-  serviceFilter: ServiceType | "All",
-  query: string,
-  applyLadder: boolean,
-): BoostListing[] {
-  const q = query.trim().toLowerCase();
-  return listings.filter((l) => {
-    if (l.game !== game) return false;
-    // Skip the rank-pair filter for games that don't have a meaningful ladder
-    if (applyLadder && (l.toIdx < fromIdx || l.fromIdx > toIdx)) return false;
-    if (serviceFilter !== "All" && l.serviceType !== serviceFilter) return false;
-    if (q) {
-      const hay = `${l.title} ${l.serviceType} ${l.boosterTag}`.toLowerCase();
-      if (!hay.includes(q)) return false;
-    }
-    return true;
-  });
+interface StepProps {
+  n: number;
+  icon: LucideIcon;
+  title: string;
+  body: string;
+  reduced: boolean;
 }
 
-function sortListings(listings: BoostListing[], sort: SortOption): BoostListing[] {
-  const arr = [...listings];
-  switch (sort) {
-    case "price_asc":
-      return arr.sort((a, b) => a.priceUsd - b.priceUsd);
-    case "price_desc":
-      return arr.sort((a, b) => b.priceUsd - a.priceUsd);
-    case "rating":
-      return arr.sort((a, b) => b.boosterRating - a.boosterRating);
-    case "eta":
-      return arr.sort((a, b) => a.etaHours - b.etaHours);
-    case "popular":
-    default:
-      return arr.sort(
-        (a, b) =>
-          Number(b.hot) - Number(a.hot) || b.ordersCompleted - a.ordersCompleted,
-      );
-  }
+function Step({ n, icon: Icon, title, body, reduced }: StepProps) {
+  return (
+    <motion.li
+      initial={reduced ? false : { opacity: 0, y: 12 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: "-60px" }}
+      transition={{
+        duration: 0.5,
+        delay: reduced ? 0 : (n - 1) * 0.08,
+        ease: [0.16, 1, 0.3, 1],
+      }}
+      className={cn(
+        "relative rounded-2xl border border-[var(--color-border-subtle)]",
+        "bg-[var(--color-bg-panel)]/70 backdrop-blur-sm p-6 md:p-7",
+        "transition-[border-color,transform] duration-[var(--duration-normal)]",
+        "hover:border-[var(--color-neon-cyan)]/40 hover:-translate-y-0.5",
+      )}
+    >
+      <div className="flex items-start gap-4">
+        <span
+          aria-hidden
+          className="grid place-items-center size-11 rounded-xl shrink-0"
+          style={{
+            background:
+              "linear-gradient(135deg, var(--color-neon-cyan), var(--color-neon-violet))",
+            color: "var(--color-text-inverse)",
+            boxShadow: "0 0 18px oklch(78% 0.18 200 / 40%)",
+          }}
+        >
+          <Icon className="size-5" />
+        </span>
+        <div className="min-w-0">
+          <div className="text-[10px] font-mono uppercase tracking-[0.22em] text-[var(--color-neon-cyan)]">
+            Step {n}
+          </div>
+          <h3 className="mt-1 font-display text-lg md:text-xl font-bold text-white leading-tight">
+            {title}
+          </h3>
+        </div>
+      </div>
+      <p className="mt-4 text-sm md:text-[15px] text-white/65 leading-relaxed">
+        {body}
+      </p>
+    </motion.li>
+  );
 }

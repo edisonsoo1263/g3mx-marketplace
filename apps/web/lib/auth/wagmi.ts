@@ -1,40 +1,50 @@
 import { createConfig } from "@privy-io/wagmi";
 import { http } from "wagmi";
-import { defineChain } from "viem";
-import { mainnet, bsc, polygon, arbitrum, baseSepolia } from "viem/chains";
+import { base, baseSepolia, arbitrum, bsc } from "viem/chains";
 
 /**
- * HyperEVM (Hyperliquid) — native EVM chain on Hyperliquid L1.
+ * Set `NEXT_PUBLIC_USE_TESTNET=1` in `.env.local` (or in your Vercel preview
+ * environment) to swap the primary Base chain for Base Sepolia. Production
+ * deployments leave this unset and stay on Base mainnet.
  *
- * Mainnet: chainId 999, native gas token HYPE.
- * Testnet (chainId 998) is available too — flip the URLs and id when needed.
- *
- * Defining inline keeps us independent of viem version bumps; once viem ships
- * an official `hyperliquid` chain entry we can swap to that import.
+ * The flag is evaluated at build time because Next.js inlines `NEXT_PUBLIC_*`
+ * vars into the client bundle — that's intentional: previews and prod can run
+ * different bundles pointing at different chains without runtime branching.
  */
-export const hyperEvm = defineChain({
-  id: 999,
-  name: "HyperEVM",
-  nativeCurrency: { name: "Hyperliquid", symbol: "HYPE", decimals: 18 },
-  rpcUrls: {
-    default: { http: ["https://rpc.hyperliquid.xyz/evm"] },
-  },
-  blockExplorers: {
-    default: { name: "HyperEVM Scan", url: "https://hyperevmscan.io" },
-  },
-  testnet: false,
-});
+export const useTestnet = process.env.NEXT_PUBLIC_USE_TESTNET === "1";
 
-export const supportedChains = [bsc, hyperEvm, mainnet, polygon, arbitrum, baseSepolia] as const;
+/**
+ * The primary chain G3MX runs on. Wallets default here for top-ups and
+ * payouts. Swapped to Base Sepolia when `useTestnet` is on.
+ */
+export const primaryChain = useTestnet ? baseSepolia : base;
+
+// Both Base + Base Sepolia stay listed so a tester whose wallet is on the
+// other variant of Base still appears connected (Privy just shows the
+// switch-network prompt). Arbitrum and BSC stay supported for cross-chain
+// account balances.
+export const supportedChains = useTestnet
+  ? ([baseSepolia, base, arbitrum, bsc] as const)
+  : ([base, baseSepolia, arbitrum, bsc] as const);
 
 export const wagmiConfig = createConfig({
-  chains: [bsc, hyperEvm, mainnet, polygon, arbitrum, baseSepolia],
+  chains: [primaryChain, base, baseSepolia, arbitrum, bsc],
   transports: {
-    [bsc.id]: http(),
-    [hyperEvm.id]: http(),
-    [mainnet.id]: http(),
-    [polygon.id]: http(),
-    [arbitrum.id]: http(),
+    [base.id]: http(),
     [baseSepolia.id]: http(),
+    [arbitrum.id]: http(),
+    [bsc.id]: http(),
   },
 });
+
+/**
+ * Block-explorer URL for the given EVM address on whichever Base variant is
+ * currently primary. Falls back to mainnet basescan when called with no
+ * address (rare) so the link never points at a 404.
+ */
+export function getAddressExplorerUrl(address: string): string {
+  const base = useTestnet
+    ? "https://sepolia.basescan.org"
+    : "https://basescan.org";
+  return `${base}/address/${address}`;
+}

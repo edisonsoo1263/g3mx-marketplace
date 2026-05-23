@@ -5,12 +5,14 @@ import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   ArrowLeft,
+  ArrowRight,
   Coins,
   Gamepad2,
   Globe2,
   Sparkles,
   Trophy,
   Users,
+  Zap,
 } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/sections/Footer";
@@ -147,19 +149,21 @@ export default function GameDetailPage() {
               </h2>
               <p className="mt-2 text-white/65 max-w-md mx-auto text-sm">
                 The seller gig database hasn&apos;t been wired to this catalog
-                yet. Existing boost listings live on /boosts.
+                yet. Existing boost listings live on /boosts/games/{slug}.
               </p>
               <div className="mt-6 flex items-center justify-center gap-3 flex-wrap">
                 <Link
-                  href="/boosts"
-                  className={cn(
-                    "inline-flex items-center gap-2 h-11 px-5 rounded-full",
-                    "text-sm font-semibold text-[var(--color-text-inverse)] cursor-pointer",
-                    "bg-[var(--color-neon-cyan)] hover:brightness-110 active:scale-[0.98]",
-                    "transition-[filter,transform] duration-150",
-                  )}
+                  href={`/boosts/games/${slug}`}
+                  aria-label="Browse boosts"
+                  className="cta-explore group relative inline-flex items-center justify-center gap-2.5 h-14 px-8 rounded-full font-display font-bold text-lg cursor-pointer select-none tracking-tight overflow-hidden"
                 >
-                  Browse boosts
+                  <span aria-hidden className="cta-explore-sheen" />
+                  <Zap className="relative size-5" strokeWidth={2.5} />
+                  <span className="relative">Browse boosts</span>
+                  <ArrowRight
+                    className="relative size-5 transition-transform duration-300 group-hover:translate-x-1"
+                    strokeWidth={2.5}
+                  />
                 </Link>
                 <Link
                   href="/sell/onboarding"

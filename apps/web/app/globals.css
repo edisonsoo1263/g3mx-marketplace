@@ -54,6 +54,8 @@
   --font-display: var(--font-display-google), "Space Grotesk", "Inter", system-ui, sans-serif;
   --font-sans: var(--font-sans-google), "Inter", system-ui, sans-serif;
   --font-mono: var(--font-mono-google), "JetBrains Mono", ui-monospace, monospace;
+  /* Archivo Black — Sidebar typeface. Single static weight (400). */
+  --font-archivo: var(--font-archivo-google), "Archivo Black", system-ui, sans-serif;
 
   /* Fluid type scale — large headings per brief (≥32px hero) */
   --text-hero: clamp(2.75rem, 1.5rem + 5.5vw, 6rem);     /* 44 → 96 */
@@ -239,4 +241,60 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* ─────────────────────────────────────────────────────────────
+ * Primary "Explore" CTA — solid aqua pill with sheen sweep.
+ * Hoisted from Hero so any page can reuse the same design
+ * (e.g. the "Browse boosts" button on /games/[slug]).
+ * Pair the element with a child <span class="cta-explore-sheen" />
+ * to enable the hover sweep.
+ * ──────────────────────────────────────────────────────────── */
+.cta-explore {
+  background: linear-gradient(135deg, #00e0c8 0%, #00b8d4 100%);
+  color: #04282b;
+  box-shadow:
+    0 1px 0 0 rgba(255, 255, 255, 0.6) inset,
+    0 0 0 1px rgba(0, 224, 200, 0.6),
+    0 12px 28px -10px rgba(0, 184, 212, 0.7),
+    0 22px 48px -16px rgba(0, 0, 0, 0.55);
+  transition:
+    transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    background 220ms ease,
+    filter 220ms ease;
+}
+.cta-explore:hover {
+  transform: translateY(-2px);
+  background: linear-gradient(135deg, #2ff0d4 0%, #2bc8e0 100%);
+  filter: brightness(1.04);
+  box-shadow:
+    0 1px 0 0 rgba(255, 255, 255, 0.85) inset,
+    0 0 0 1px rgba(0, 224, 200, 0.95),
+    0 18px 36px -10px rgba(0, 184, 212, 0.95),
+    0 28px 56px -16px rgba(0, 0, 0, 0.6);
+}
+.cta-explore:active {
+  transform: translateY(0) scale(0.985);
+}
+.cta-explore:focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: 4px;
+}
+
+.cta-explore-sheen {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 30%,
+    rgba(255, 255, 255, 0.6) 50%,
+    transparent 70%
+  );
+  transform: translateX(-110%);
+  transition: transform 900ms cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+}
+.cta-explore:hover .cta-explore-sheen {
+  transform: translateX(110%);
 }
