@@ -60,6 +60,13 @@ export interface BoostListing {
   responseMinutes: number;
   boosterTag: string;
   boosterAvatarSeed: string;
+  /**
+   * On-chain payout address for the seller, when known. Optional because
+   * legacy / Privy-only listings may not have a linked wallet yet — the
+   * CheckoutDrawer falls back to the platform deployer address in that
+   * case so escrow buys still complete.
+   */
+  sellerWalletAddress?: string;
   boosterRating: number;
   ordersCompleted: number;
   rarity: Rarity;
