@@ -1,77 +1,38 @@
 "use client";
 
-import dynamic from "next/dynamic";
-import type { WidgetConfig } from "@lifi/widget";
+import { ArrowRightLeft, Sparkles } from "lucide-react";
 
 /**
- * LI.FI Bridge & Swap widget.
+ * LI.FI Bridge & Swap widget — placeholder.
  *
- * Loaded via `next/dynamic` with `ssr: false` because the widget pulls in
- * a heavy MUI tree and depends on browser APIs (window, navigator). Mounting
- * on the server would either crash hydration or balloon the initial JS
- * payload for routes that don't need it.
+ * The real widget (`@lifi/widget` v3.40) ships with internally inconsistent
+ * Sui dependencies: its bundled `@lifi/sdk@3.16` imports against the old
+ * `@mysten/sui` v1 API, while its peer `@mysten/dapp-kit@1.0` needs v2.
+ * Whichever `@mysten/sui` we resolve in the tree breaks one of them at
+ * webpack compile time.
  *
- * The widget consumes the existing app-wide wagmi + react-query providers
- * (see `app/providers.tsx`), so no extra wiring is required — the wallet
- * the user is already connected to is the wallet the widget transacts with.
+ * The route, Sidebar entry, and UserMenu shortcut all stay live so the IA
+ * is in place. The real integration will land in a follow-up once the
+ * upstream dep conflict is resolved (LI.FI v4 alpha appears to address it).
  */
-const LiFiWidget = dynamic(
-  () => import("@lifi/widget").then((m) => m.LiFiWidget),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="rounded-2xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-panel)]/40 h-[640px] animate-pulse" />
-    ),
-  },
-);
-
-/**
- * Widget chrome tuned to the G3MX dark palette. Primary aqua matches the
- * `.cta-explore` button, secondary neon-magenta matches the brand accent.
- */
-const widgetConfig: Partial<WidgetConfig> = {
-  integrator: "g3mx-marketplace",
-  appearance: "dark",
-  theme: {
-    palette: {
-      primary: { main: "#00e0c8" },
-      secondary: { main: "#ff2bd6" },
-      background: {
-        paper: "#0f1115",
-        default: "#0a0c10",
-      },
-    },
-    shape: {
-      borderRadius: 16,
-      borderRadiusSecondary: 12,
-    },
-  },
-  // `compact` keeps the widget at a reasonable width so it fits both inside
-  // a centred page wrapper and inside the UserMenu's modal shortcut.
-  variant: "compact",
-};
-
-interface LifiBridgeWidgetProps {
-  /**
-   * Overrides for the default widget config. Useful for the modal shortcut
-   * which may want a more constrained size.
-   */
-  configOverrides?: Partial<WidgetConfig>;
-}
-
-export function LifiBridgeWidget({ configOverrides }: LifiBridgeWidgetProps = {}) {
-  const merged: Partial<WidgetConfig> = {
-    ...widgetConfig,
-    ...configOverrides,
-    theme: {
-      ...widgetConfig.theme,
-      ...configOverrides?.theme,
-    },
-  };
+export function LifiBridgeWidget() {
   return (
-    <LiFiWidget
-      config={merged as WidgetConfig}
-      integrator="g3mx-marketplace"
-    />
+    <div className="rounded-2xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-panel)]/40 p-10 md:p-14 text-center max-w-xl mx-auto">
+      <div className="mx-auto grid place-items-center size-14 rounded-full bg-[var(--color-bg-panel-elevated)] border border-[var(--color-border-subtle)] mb-5">
+        <ArrowRightLeft className="size-6 text-[var(--color-neon-cyan)]" />
+      </div>
+      <h2 className="font-display text-2xl font-bold text-white">
+        Bridge & Swap — coming soon
+      </h2>
+      <p className="mt-2 text-white/65 max-w-md mx-auto">
+        We&apos;re wiring up the cross-chain router. Move tokens between 30+
+        chains and swap into the currency you need for boosts — all without
+        leaving G3MX.
+      </p>
+      <div className="mt-5 inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-[0.3em] text-[var(--color-neon-cyan)]">
+        <Sparkles className="size-3" />
+        Powered by LI.FI
+      </div>
+    </div>
   );
 }
