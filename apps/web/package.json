@@ -12,6 +12,7 @@
   "dependencies": {
     "@ant-design/web3-icons": "^1.16.0",
     "@anthropic-ai/sdk": "^0.95.1",
+    "@lifi/widget": "^3.40.12",
     "@privy-io/react-auth": "^2.0.0",
     "@privy-io/server-auth": "^1.32.5",
     "@privy-io/wagmi": "^1.0.0",

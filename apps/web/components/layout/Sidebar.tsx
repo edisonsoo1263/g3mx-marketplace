@@ -12,6 +12,7 @@ import {
   UserCircle,
   Sparkles,
   X,
+  ArrowRightLeft,
 } from "lucide-react";
 import { useSidebar } from "@/hooks/useSidebar";
 import { useAuth } from "@/hooks/useAuth";
@@ -50,6 +51,7 @@ export function Sidebar() {
   const mainLinks: NavItem[] = [
     { href: "/", label: t("sidebar.home"), icon: Home },
     { href: "/boosts", label: t("sidebar.boosts"), icon: Trophy },
+    { href: "/bridge", label: "Bridge & Swap", icon: ArrowRightLeft },
     {
       href: "/accounts",
       label: t("sidebar.account"),

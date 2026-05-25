@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { BorderBeam } from "border-beam";
@@ -16,6 +17,7 @@ import {
   CheckCircle2,
   ArrowDownToLine,
   ArrowUpFromLine,
+  ArrowRightLeft,
   Sparkles,
   Wallet as WalletIcon,
 } from "lucide-react";
@@ -390,6 +392,24 @@ function ProfilePanel({ user, onClose, onLogout }: ProfilePanelProps) {
           <ArrowUpFromLine className="size-4" /> {t("userMenu.withdraw")}
         </PlainBorderButton>
       </div>
+
+      {/* Bridge & Swap shortcut — opens the dedicated /bridge page where
+          the LI.FI widget handles cross-chain routing + execution. */}
+      <Link
+        href="/bridge"
+        onClick={onClose}
+        className={cn(
+          "inline-flex items-center justify-center gap-2 h-10 rounded-full w-full cursor-pointer",
+          "border border-[var(--color-neon-cyan)]/30 bg-[var(--color-neon-cyan)]/10",
+          "text-sm font-semibold text-white select-none",
+          "transition-[transform,background-color,border-color] duration-[var(--duration-normal)] ease-[var(--ease-out-expo)]",
+          "hover:-translate-y-0.5 hover:bg-[var(--color-neon-cyan)]/15 hover:border-[var(--color-neon-cyan)]/60",
+          "active:translate-y-0",
+        )}
+      >
+        <ArrowRightLeft className="size-4 text-[var(--color-neon-cyan)]" />
+        Bridge & Swap
+      </Link>
 
       {/* Referred by — only visible when this visitor came via a /ref/<handle> link */}
       {referredBy && referredBy.toLowerCase() !== handle.toLowerCase() && (
