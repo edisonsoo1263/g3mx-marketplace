@@ -4,12 +4,12 @@ import dynamic from "next/dynamic";
 import type { WidgetConfig } from "@lifi/widget";
 
 /**
- * LI.FI Bridge & Swap widget.
+ * LI.FI cross-chain trade widget.
  *
  * Loaded via `next/dynamic` with `ssr: false` because the widget pulls in
- * a heavy MUI tree and depends on browser APIs (window, navigator). Mounting
- * on the server would either crash hydration or balloon the initial JS
- * payload for routes that don't need it.
+ * a heavy MUI tree and depends on browser APIs (window, navigator).
+ * Mounting on the server would either crash hydration or balloon the
+ * initial JS payload for routes that don't need it.
  *
  * Consumes the app-wide wagmi + react-query providers (see
  * `app/providers.tsx`), so the wallet the user is already connected to
@@ -55,15 +55,12 @@ const widgetConfig: Partial<WidgetConfig> = {
   variant: "compact",
 };
 
-interface LifiBridgeWidgetProps {
-  /**
-   * Overrides for the default widget config. Useful for the modal shortcut
-   * which may want a more constrained size.
-   */
+interface LifiTradeWidgetProps {
+  /** Overrides for the default widget config — useful for modal contexts. */
   configOverrides?: Partial<WidgetConfig>;
 }
 
-export function LifiBridgeWidget({ configOverrides }: LifiBridgeWidgetProps = {}) {
+export function LifiTradeWidget({ configOverrides }: LifiTradeWidgetProps = {}) {
   const merged: Partial<WidgetConfig> = {
     ...widgetConfig,
     ...configOverrides,

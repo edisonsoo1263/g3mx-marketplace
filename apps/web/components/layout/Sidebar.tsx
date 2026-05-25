@@ -51,7 +51,7 @@ export function Sidebar() {
   const mainLinks: NavItem[] = [
     { href: "/", label: t("sidebar.home"), icon: Home },
     { href: "/boosts", label: t("sidebar.boosts"), icon: Trophy },
-    { href: "/bridge", label: "Bridge & Swap", icon: ArrowRightLeft },
+    { href: "/trade", label: "Trade", icon: ArrowRightLeft },
     {
       href: "/accounts",
       label: t("sidebar.account"),

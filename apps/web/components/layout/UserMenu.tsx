@@ -393,10 +393,10 @@ function ProfilePanel({ user, onClose, onLogout }: ProfilePanelProps) {
         </PlainBorderButton>
       </div>
 
-      {/* Bridge & Swap shortcut — opens the dedicated /bridge page where
-          the LI.FI widget handles cross-chain routing + execution. */}
+      {/* Trade shortcut — opens the dedicated /trade page where the
+          LI.FI widget handles cross-chain routing + execution. */}
       <Link
-        href="/bridge"
+        href="/trade"
         onClick={onClose}
         className={cn(
           "inline-flex items-center justify-center gap-2 h-10 rounded-full w-full cursor-pointer",
@@ -408,7 +408,7 @@ function ProfilePanel({ user, onClose, onLogout }: ProfilePanelProps) {
         )}
       >
         <ArrowRightLeft className="size-4 text-[var(--color-neon-cyan)]" />
-        Bridge & Swap
+        Trade
       </Link>
 
       {/* Referred by — only visible when this visitor came via a /ref/<handle> link */}
