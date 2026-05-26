@@ -134,7 +134,7 @@ function DrawerHeader({ order, onClose }: { order: Order; onClose: () => void })
     <header className="px-4 sm:px-6 h-14 flex items-center justify-between gap-3 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-deep)]/60 shrink-0">
       <div className="flex items-center gap-3 min-w-0">
         <OrderStatusBadge status={order.status} />
-        <span className="text-[10px] font-mono uppercase tracking-[0.22em] text-white/55">
+        <span className="text-[11px] font-mono uppercase tracking-[0.22em] text-white/55">
           {formatOrderId(order.id)}
         </span>
       </div>
@@ -169,7 +169,7 @@ function ServiceBlock({ order }: { order: Order }) {
           {order.service.coverEmoji}
         </span>
         <div className="min-w-0 leading-tight pt-0.5">
-          <div className="text-[10px] font-mono uppercase tracking-[0.22em] text-white/55">
+          <div className="text-[11px] font-mono uppercase tracking-[0.22em] text-white/55">
             {order.service.game} · {order.service.type}
           </div>
           <h2 className="mt-1 font-display text-xl font-bold text-white">
@@ -183,7 +183,7 @@ function ServiceBlock({ order }: { order: Order }) {
         </div>
       </div>
 
-      <div className="mt-3 text-xs text-white/55 italic">
+      <div className="mt-3 text-sm text-white/55 italic">
         {ORDER_STATUS_META[order.status].description}
       </div>
     </section>
@@ -193,7 +193,7 @@ function ServiceBlock({ order }: { order: Order }) {
 function BoosterBlock({ order }: { order: Order }) {
   return (
     <section className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-panel-elevated)]/60 p-4">
-      <div className="text-[10px] font-mono uppercase tracking-[0.22em] text-white/55 mb-2">
+      <div className="text-[11px] font-mono uppercase tracking-[0.22em] text-white/55 mb-2">
         Booster
       </div>
       <div className="flex items-center justify-between gap-3">
@@ -211,8 +211,8 @@ function BoosterBlock({ order }: { order: Order }) {
             <div className="text-sm font-semibold text-white">
               @{order.booster.handle}
             </div>
-            <div className="flex items-center gap-1.5 text-xs text-white/65 mt-0.5">
-              <Star className="size-3 fill-[var(--color-neon-amber)] text-[var(--color-neon-amber)]" />
+            <div className="flex items-center gap-1.5 text-sm text-white/65 mt-0.5">
+              <Star className="size-3.5 fill-[var(--color-neon-amber)] text-[var(--color-neon-amber)]" />
               <span className="font-mono tabular-nums">
                 {order.booster.rating.toFixed(2)}
               </span>
@@ -223,7 +223,7 @@ function BoosterBlock({ order }: { order: Order }) {
         </div>
         <button
           type="button"
-          className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg-panel)] text-xs font-medium text-white hover:border-[var(--color-neon-cyan)]/50 transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg-panel)] text-sm font-medium text-white hover:border-[var(--color-neon-cyan)]/50 transition-colors cursor-pointer"
         >
           <MessageSquare className="size-3.5" />
           Message
@@ -253,7 +253,7 @@ function OptionsBlock({ order }: { order: Order }) {
 
   return (
     <section>
-      <div className="text-[10px] font-mono uppercase tracking-[0.22em] text-white/55 mb-2">
+      <div className="text-[11px] font-mono uppercase tracking-[0.22em] text-white/55 mb-2">
         Order options
       </div>
       <div className="grid grid-cols-3 gap-2 mb-3">
@@ -262,7 +262,7 @@ function OptionsBlock({ order }: { order: Order }) {
             key={it.label}
             className="rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-bg-panel-elevated)]/40 px-3 py-2"
           >
-            <div className="text-[10px] font-mono text-white/45 uppercase tracking-[0.2em]">
+            <div className="text-[11px] font-mono text-white/45 uppercase tracking-[0.2em]">
               {it.label}
             </div>
             <div className="text-sm font-semibold text-white mt-0.5">
@@ -276,7 +276,7 @@ function OptionsBlock({ order }: { order: Order }) {
           <span
             key={f.label}
             className={cn(
-              "inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-[11px] font-medium border",
+              "inline-flex items-center gap-1.5 h-8 px-3 rounded-full text-xs font-medium border",
               f.on
                 ? "border-[var(--color-neon-cyan)]/40 bg-[var(--color-neon-cyan)]/10 text-white"
                 : "border-[var(--color-border-subtle)] bg-[var(--color-bg-panel-elevated)]/40 text-white/40 line-through",
@@ -298,7 +298,7 @@ function PricingBlock({ order }: { order: Order }) {
   return (
     <section className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-panel-elevated)]/60 p-4">
       <div className="flex items-start justify-between gap-3 mb-3">
-        <div className="text-[10px] font-mono uppercase tracking-[0.22em] text-white/55">
+        <div className="text-[11px] font-mono uppercase tracking-[0.22em] text-white/55">
           Payment
         </div>
         <span
@@ -329,24 +329,24 @@ function PricingBlock({ order }: { order: Order }) {
         <span className="font-display text-2xl font-bold text-white tabular-nums">
           {formatPrice(order.pricing.amount, order.pricing.currency)}
         </span>
-        <span className="text-[11px] font-mono text-white/55 inline-flex items-center gap-1">
+        <span className="text-xs font-mono text-white/55 inline-flex items-center gap-1">
           <TokenIcon
             symbol={order.pricing.currency}
-            size={14}
+            size={16}
             variant="branded"
           />
           <span>{order.pricing.currency}</span>
           <span className="text-white/30 mx-0.5">on</span>
           <NetworkIcon
             name={chainToNetworkId(order.pricing.chain)}
-            size={14}
+            size={16}
             variant="branded"
           />
           <span>{order.pricing.chain ?? "Base"}</span>
         </span>
       </div>
       {order.status === "review" && order.sla.autoReleaseAt && (
-        <div className="mt-3 pt-3 border-t border-[var(--color-border-subtle)] text-[11px] text-white/65">
+        <div className="mt-3 pt-3 border-t border-[var(--color-border-subtle)] text-xs text-white/65">
           Auto-release in{" "}
           <span className="font-mono text-[var(--color-neon-violet)]">
             {formatCountdown(order.sla.autoReleaseAt)}
@@ -361,11 +361,11 @@ function PricingBlock({ order }: { order: Order }) {
 function TimelineBlock({ order }: { order: Order }) {
   return (
     <section>
-      <div className="text-[10px] font-mono uppercase tracking-[0.22em] text-white/55 mb-3">
+      <div className="text-[11px] font-mono uppercase tracking-[0.22em] text-white/55 mb-3">
         Timeline
       </div>
       <OrderTimeline events={order.timeline} />
-      <div className="mt-3 text-[10px] font-mono text-white/35">
+      <div className="mt-3 text-[11px] font-mono text-white/35">
         Placed {formatRelativeTime(order.sla.placedAt)}
       </div>
     </section>
@@ -450,26 +450,26 @@ function VaultEscrowBlock({ order }: { order: Order }) {
   return (
     <section className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-panel-elevated)]/60 p-4">
       <header className="flex items-center justify-between gap-3 mb-3">
-        <div className="text-[10px] font-mono uppercase tracking-[0.22em] text-white/55">
+        <div className="text-[11px] font-mono uppercase tracking-[0.22em] text-white/55">
           On-chain escrow
         </div>
         <VaultStatusPill status={onChainStatus} />
       </header>
 
-      <div className="grid grid-cols-2 gap-3 text-xs">
-        <div className="rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-bg-deep)]/40 px-3 py-2">
-          <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-white/45">
+      <div className="grid grid-cols-2 gap-3 text-sm">
+        <div className="rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-bg-deep)]/40 px-3 py-2.5">
+          <div className="text-[11px] font-mono uppercase tracking-[0.2em] text-white/45">
             Vault order
           </div>
-          <div className="mt-0.5 font-mono text-white tabular-nums">
+          <div className="mt-1 font-mono text-white tabular-nums">
             #{vaultOrderId.toString()}
           </div>
         </div>
-        <div className="rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-bg-deep)]/40 px-3 py-2">
-          <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-white/45">
+        <div className="rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-bg-deep)]/40 px-3 py-2.5">
+          <div className="text-[11px] font-mono uppercase tracking-[0.2em] text-white/45">
             Contract status
           </div>
-          <div className="mt-0.5 text-white">
+          <div className="mt-1 text-white">
             {onChainStatus === undefined
               ? "Reading…"
               : orderStatusLabelShort(onChainStatus)}
@@ -509,21 +509,21 @@ function VaultEscrowBlock({ order }: { order: Order }) {
       )}
 
       {releaseSucceeded && (
-        <div className="mt-4 flex items-center gap-2 text-xs text-[var(--color-success)]">
+        <div className="mt-4 flex items-center gap-2 text-sm text-[var(--color-success)]">
           <CheckCircle2 className="size-4 shrink-0" />
           Released — booster now has vault credit to withdraw.
         </div>
       )}
 
       {releaseError && (
-        <div className="mt-3 flex items-start gap-2 text-xs text-[var(--color-danger)]">
-          <AlertCircle className="size-3.5 mt-0.5 shrink-0" />
+        <div className="mt-3 flex items-start gap-2 text-sm text-[var(--color-danger)]">
+          <AlertCircle className="size-4 mt-0.5 shrink-0" />
           <span>{releaseError}</span>
         </div>
       )}
 
       {/* Tx links — always rendered when available */}
-      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] font-mono uppercase tracking-[0.2em] text-white/45">
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-mono uppercase tracking-[0.2em] text-white/45">
         {order.vaultTxHash && (
           <a
             href={getTxExplorerUrl(chainId, order.vaultTxHash as Hex)}
