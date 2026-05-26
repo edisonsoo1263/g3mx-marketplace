@@ -65,6 +65,15 @@ export function useVaultFeeBalance() {
   });
 }
 
+/** Current withdraw fee in basis points (e.g. 100 = 1%). */
+export function useVaultWithdrawFeeBps() {
+  return useReadContract({
+    address: VAULT_ADDRESS,
+    abi: G3MX_VAULT_ABI,
+    functionName: "withdrawFeeBps",
+  });
+}
+
 /** Next order id the vault will assign on the next createOrder. */
 export function useNextOrderId() {
   return useReadContract({

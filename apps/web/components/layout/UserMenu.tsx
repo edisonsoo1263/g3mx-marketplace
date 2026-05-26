@@ -10,6 +10,7 @@ import {
   useUsdcBalanceOnCurrentChain,
   USDC_DEFAULT_DECIMALS,
 } from "@/lib/contracts/usdc";
+import { useVaultBalance } from "@/lib/contracts/vault";
 import {
   Power,
   Copy,
@@ -18,6 +19,7 @@ import {
   ArrowDownToLine,
   ArrowUpFromLine,
   ArrowRightLeft,
+  Coins,
   Sparkles,
   Wallet as WalletIcon,
 } from "lucide-react";
@@ -272,6 +274,13 @@ function ProfilePanel({ user, onClose, onLogout }: ProfilePanelProps) {
   const pictureUrl = resolveDisplayPicture(pictureSource, customPicture, privyUser);
 
   const wallet = user.walletAddress;
+  // Live vault credit (USDC earned from confirmed boosts, before withdrawal).
+  // Wagmi gates the read when address is undefined so unauth sessions are safe.
+  const { data: vaultBalanceRaw } = useVaultBalance(
+    wallet as Address | undefined,
+  );
+  const vaultBalanceLabel = formatVaultBalance(vaultBalanceRaw as bigint | undefined);
+
   const baseDisplay = username ?? user.displayName ?? null;
   const handle =
     baseDisplay?.replace(/\s+/g, "_") ??
@@ -376,19 +385,27 @@ function ProfilePanel({ user, onClose, onLogout }: ProfilePanelProps) {
         </div>
       )}
 
-      {/* Balances — USDT, USDC, Base ETH. */}
+      {/* Balances — USDT, USDC, Base ETH, plus live G3MX vault credit. */}
       <div className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-panel-elevated)]/60 p-3 space-y-2">
         <BalanceRow ticker="USDT" amount="0.00" Icon={UsdtCircleColorful} accent="#26a17b" />
         <BalanceRow ticker="USDC" amount="0.00" Icon={UsdcCircleColorful} accent="#2775ca" />
         <BalanceRow ticker="Base" amount="0.00" Icon={BaseCircleColorful} accent="#0052ff" />
+        <div className="h-px bg-[var(--color-border-subtle)] my-1" />
+        <BalanceRow
+          ticker="Vault credit"
+          amount={vaultBalanceLabel}
+          Icon={Coins}
+          accent="var(--color-neon-amber)"
+        />
       </div>
 
-      {/* Top Up / Withdraw */}
+      {/* Top Up / Withdraw — Withdraw routes to the dedicated wallet page
+          where the user picks an amount and confirms the on-chain call. */}
       <div className="grid grid-cols-2 gap-2">
         <GradientBorderButton onClick={onClose}>
           <ArrowDownToLine className="size-4" /> {t("userMenu.topUp")}
         </GradientBorderButton>
-        <PlainBorderButton onClick={onClose}>
+        <PlainBorderButton as="link" href="/account/wallet" onClick={onClose}>
           <ArrowUpFromLine className="size-4" /> {t("userMenu.withdraw")}
         </PlainBorderButton>
       </div>
@@ -496,26 +513,37 @@ function GradientBorderButton({
   );
 }
 
-function PlainBorderButton({
-  children,
-  onClick,
-}: {
-  children: React.ReactNode;
-  onClick?: () => void;
-}) {
+type PlainBorderButtonProps =
+  | {
+      as?: "button";
+      onClick?: () => void;
+      children: React.ReactNode;
+    }
+  | {
+      as: "link";
+      href: string;
+      onClick?: () => void;
+      children: React.ReactNode;
+    };
+
+function PlainBorderButton(props: PlainBorderButtonProps) {
+  const className = cn(
+    "inline-flex items-center justify-center gap-2 h-10 rounded-full",
+    "border border-[var(--color-border-strong)] bg-[var(--color-bg-panel)]",
+    "text-sm font-semibold text-white cursor-pointer select-none",
+    "transition-[transform,border-color,background-color] duration-[var(--duration-normal)] ease-[var(--ease-out-expo)]",
+    "hover:-translate-y-0.5 hover:border-[var(--color-neon-cyan)]/50 active:translate-y-0",
+  );
+  if (props.as === "link") {
+    return (
+      <Link href={props.href} onClick={props.onClick} className={className}>
+        {props.children}
+      </Link>
+    );
+  }
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        "inline-flex items-center justify-center gap-2 h-10 rounded-full",
-        "border border-[var(--color-border-strong)] bg-[var(--color-bg-panel)]",
-        "text-sm font-semibold text-white cursor-pointer select-none",
-        "transition-[transform,border-color,background-color] duration-[var(--duration-normal)] ease-[var(--ease-out-expo)]",
-        "hover:-translate-y-0.5 hover:border-[var(--color-neon-cyan)]/50 active:translate-y-0",
-      )}
-    >
-      {children}
+    <button type="button" onClick={props.onClick} className={className}>
+      {props.children}
     </button>
   );
 }
@@ -656,6 +684,19 @@ function Avatar({
       {initial}
     </span>
   );
+}
+
+/**
+ * Format a raw bigint vault balance (USDC base units, 6 decimals) for the
+ * compact "Vault credit" row. Returns "—" before the first wagmi read
+ * resolves so the row doesn't flash a misleading $0.00.
+ */
+function formatVaultBalance(value: bigint | undefined): string {
+  if (value === undefined) return "—";
+  const n = Number(formatUnits(value, USDC_DEFAULT_DECIMALS));
+  if (!Number.isFinite(n)) return "0.00";
+  if (n >= 1000) return Math.round(n).toLocaleString();
+  return n.toFixed(2);
 }
 
 function shortAddr(addr: string): string {
