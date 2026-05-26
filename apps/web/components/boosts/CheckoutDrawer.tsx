@@ -53,6 +53,7 @@ import { getLadder } from "@/lib/data/ranks";
 import type { BoostListing } from "@/lib/data/boostListings";
 import { G3MX_VAULT_ABI, VAULT_ADDRESS } from "@/lib/contracts/vault";
 import { USDC_ADDRESS, USDC_DEFAULT_DECIMALS } from "@/lib/contracts/usdc";
+import { getTxExplorerUrl } from "@/lib/contracts/explorer";
 
 /**
  * Fallback seller wallet used during Phase 1 of the on-chain rollout.
@@ -62,17 +63,6 @@ import { USDC_ADDRESS, USDC_DEFAULT_DECIMALS } from "@/lib/contracts/usdc";
  */
 const DEPLOYER_FALLBACK_SELLER =
   "0xf60D31737aD5f7BF7E022fC618e2AB55D375BAC2" as Address;
-
-/**
- * Block-explorer URL for the active primary chain. Resolves to Base Sepolia
- * during beta (NEXT_PUBLIC_USE_TESTNET=1) and Base mainnet at launch — no
- * code change needed when the env flag flips.
- */
-function explorerTxUrl(hash: Hex): string {
-  const base =
-    primaryChain.blockExplorers?.default.url ?? "https://sepolia.basescan.org";
-  return `${base}/tx/${hash}`;
-}
 
 /**
  * Minimum ETH balance required to safely cover an approve + createOrder pair
@@ -255,7 +245,9 @@ export function CheckoutDrawer({ listing, onClose }: Props) {
       });
 
       // 4. Parse the on-chain orderId from the OrderCreated event for the
-      // success UI. Best-effort: if decoding fails for any log, skip it.
+      // success UI and the persisted record. Best-effort: if decoding fails
+      // for any log, skip it.
+      let decodedVaultOrderId: bigint | null = null;
       for (const log of receipt.logs) {
         try {
           const decoded = decodeEventLog({
@@ -264,7 +256,8 @@ export function CheckoutDrawer({ listing, onClose }: Props) {
             topics: log.topics,
           });
           if (decoded.eventName === "OrderCreated") {
-            setVaultOrderId((decoded.args as { orderId: bigint }).orderId);
+            decodedVaultOrderId = (decoded.args as { orderId: bigint }).orderId;
+            setVaultOrderId(decodedVaultOrderId);
             break;
           }
         } catch {
@@ -272,13 +265,16 @@ export function CheckoutDrawer({ listing, onClose }: Props) {
         }
       }
 
-      // 5. Persist the off-chain Order record. The on-chain tx hash + orderId
-      // live in component state for the success UI; Phase 2 will add columns
-      // to the Supabase orders table so the two layers are linked.
+      // 5. Persist the off-chain Order record together with the on-chain
+      // coordinates so /account/orders + future seller flows can resolve
+      // escrow state directly from G3MXVault.orders(id).
       const order = buildOrderFromListing(
         listing,
         { id: user.id, walletAddress: user.walletAddress },
         payment,
+        decodedVaultOrderId !== null
+          ? { orderId: decodedVaultOrderId.toString(), txHash: createHash }
+          : undefined,
       );
       const ok = await addOrder(order);
       if (!ok) {
@@ -787,7 +783,7 @@ function SuccessState({
       )}
       {vaultTxHash && (
         <a
-          href={explorerTxUrl(vaultTxHash)}
+          href={getTxExplorerUrl(primaryChain.id, vaultTxHash)}
           target="_blank"
           rel="noreferrer"
           className="mt-1 inline-flex items-center gap-1 text-[10px] font-mono text-[var(--color-neon-cyan)] hover:underline"

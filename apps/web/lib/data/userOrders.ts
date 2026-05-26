@@ -114,6 +114,19 @@ export const DEFAULT_PAYMENT: CheckoutPayment = {
 };
 
 /**
+ * Optional on-chain coordinates emitted by the OrderCreated event on the
+ * active vault contract. Passed through verbatim so /account/orders and
+ * any future seller-side flow can hit G3MXVault.orders(id) without an extra
+ * lookup.
+ */
+export interface VaultOrderRef {
+  /** uint256 from the receipt, stringified to keep JSON serialization simple. */
+  orderId: string;
+  /** createOrder() transaction hash for the explorer link. */
+  txHash: string;
+}
+
+/**
  * Snapshot a listing + the current buyer into a fresh Order at "pending"
  * status. Mirrors the data shape /account/orders already renders.
  */
@@ -121,6 +134,7 @@ export function buildOrderFromListing(
   listing: BoostListing,
   buyer: BuyerLike,
   payment: CheckoutPayment = DEFAULT_PAYMENT,
+  vault?: VaultOrderRef,
 ): Order {
   const meta = gameMeta(listing.game);
   const ladder = getLadder(listing.game);
@@ -176,6 +190,8 @@ export function buildOrderFromListing(
     },
     timeline: [initialEvent],
     unreadMessages: 0,
+    vaultOrderId: vault?.orderId,
+    vaultTxHash: vault?.txHash,
   };
 }
 

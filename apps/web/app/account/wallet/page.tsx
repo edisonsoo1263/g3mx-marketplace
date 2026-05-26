@@ -24,7 +24,6 @@ import {
   type Address,
   type Hex,
 } from "viem";
-import { base, baseSepolia } from "viem/chains";
 import {
   useChainId,
   useWaitForTransactionReceipt,
@@ -45,6 +44,7 @@ import {
   useVaultBalance,
   useVaultWithdrawFeeBps,
 } from "@/lib/contracts/vault";
+import { getTxExplorerUrl } from "@/lib/contracts/explorer";
 import { cn } from "@/lib/utils/cn";
 
 // Note: cn is imported from the project's class-merge util; used in
@@ -458,13 +458,3 @@ function formatUsd(value: bigint): string {
   });
 }
 
-function getTxExplorerUrl(chainId: number, hash: Hex): string {
-  switch (chainId) {
-    case base.id:
-      return `https://basescan.org/tx/${hash}`;
-    case baseSepolia.id:
-      return `https://sepolia.basescan.org/tx/${hash}`;
-    default:
-      return `https://basescan.org/tx/${hash}`;
-  }
-}

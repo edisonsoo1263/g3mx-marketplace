@@ -90,6 +90,15 @@ export interface Order {
   };
   timeline: OrderTimelineEvent[];
   unreadMessages: number;
+  /**
+   * On-chain G3MXVault.orders() index for this escrow, stringified so the
+   * value survives JSON serialization. Set by CheckoutDrawer after the
+   * createOrder receipt is decoded; absent for legacy/seed data and any
+   * non-vault payment method.
+   */
+  vaultOrderId?: string;
+  /** createOrder() transaction hash — used to render a Basescan link. */
+  vaultTxHash?: string;
 }
 
 export const ACTIVE_STATUSES: OrderStatus[] = [

@@ -15,6 +15,11 @@ interface OrderRow {
   sla: Order["sla"];
   timeline: Order["timeline"];
   unread_messages: number;
+  // Supabase returns bigint as a JS number when it fits in 53 bits and as a
+  // string when it doesn't. Accept both so we don't lose precision for
+  // theoretical large order ids. Nullable for legacy/non-vault rows.
+  vault_order_id: number | string | null;
+  vault_tx_hash: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -32,6 +37,11 @@ function rowToOrder(row: OrderRow): Order {
     sla: row.sla,
     timeline: row.timeline,
     unreadMessages: row.unread_messages,
+    vaultOrderId:
+      row.vault_order_id !== null && row.vault_order_id !== undefined
+        ? String(row.vault_order_id)
+        : undefined,
+    vaultTxHash: row.vault_tx_hash ?? undefined,
   };
 }
 
@@ -48,6 +58,8 @@ function orderToRow(order: Order): Omit<OrderRow, "created_at" | "updated_at"> {
     sla: order.sla,
     timeline: order.timeline,
     unread_messages: order.unreadMessages,
+    vault_order_id: order.vaultOrderId ?? null,
+    vault_tx_hash: order.vaultTxHash ?? null,
   };
 }
 
@@ -94,6 +106,10 @@ export async function updateOrderRecord(
   if (patch.unreadMessages !== undefined)
     rowPatch.unread_messages = patch.unreadMessages;
   if (patch.sla !== undefined) rowPatch.sla = patch.sla;
+  if (patch.vaultOrderId !== undefined)
+    rowPatch.vault_order_id = patch.vaultOrderId;
+  if (patch.vaultTxHash !== undefined)
+    rowPatch.vault_tx_hash = patch.vaultTxHash;
 
   const { error } = await sb.from("orders").update(rowPatch).eq("id", id);
   if (error) {

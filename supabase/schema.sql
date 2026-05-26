@@ -73,9 +73,24 @@ create table if not exists public.orders (
   updated_at       timestamptz not null default now()
 );
 
+-- On-chain link columns. Added in Phase 2 of the vault rollout so the
+-- off-chain order row can resolve its escrow state from G3MXVault.orders()
+-- and surface a Basescan tx link. Nullable because legacy rows + non-vault
+-- payment methods (USDT on BSC, etc.) won't have these.
+alter table public.orders
+  add column if not exists vault_order_id bigint,
+  add column if not exists vault_tx_hash  text;
+
+comment on column public.orders.vault_order_id is
+  'G3MXVault.orders() index emitted by OrderCreated on the active chain. NULL for orders not backed by the vault contract.';
+comment on column public.orders.vault_tx_hash is
+  'createOrder() transaction hash. Used to build the block-explorer link shown on the order detail page.';
+
 create index if not exists orders_buyer_user_id_idx on public.orders(buyer_user_id);
 create index if not exists orders_status_idx        on public.orders(status);
 create index if not exists orders_created_at_idx    on public.orders(created_at desc);
+create index if not exists orders_vault_order_id_idx on public.orders(vault_order_id)
+  where vault_order_id is not null;
 
 alter table public.orders enable row level security;
 

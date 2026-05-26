@@ -1,12 +1,15 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import {
+  AlertCircle,
   ArrowUpRight,
   CheckCircle2,
   Copy,
   ExternalLink,
+  Loader2,
+  Lock,
   MessageSquare,
   RotateCcw,
   ShieldAlert,
@@ -17,6 +20,13 @@ import {
   Zap,
 } from "lucide-react";
 import { TokenIcon, NetworkIcon } from "@web3icons/react/dynamic";
+import type { Hex } from "viem";
+import {
+  useAccount,
+  useChainId,
+  useWaitForTransactionReceipt,
+  useWriteContract,
+} from "wagmi";
 import { cn } from "@/lib/utils/cn";
 import {
   formatCountdown,
@@ -25,7 +35,16 @@ import {
   formatRelativeTime,
   ORDER_STATUS_META,
   type Order,
+  type OrderTimelineEvent,
 } from "@/lib/data/orders";
+import { updateOrder } from "@/lib/data/userOrders";
+import {
+  G3MX_VAULT_ABI,
+  ORDER_STATUS as VAULT_STATUS,
+  VAULT_ADDRESS,
+  useVaultOrder,
+} from "@/lib/contracts/vault";
+import { getTxExplorerUrl } from "@/lib/contracts/explorer";
 import { OrderStatusBadge } from "./OrderStatusBadge";
 import { OrderTimeline } from "./OrderTimeline";
 
@@ -97,6 +116,7 @@ export function OrderDetailDrawer({ order, onClose }: Props) {
               <BoosterBlock order={order} />
               <OptionsBlock order={order} />
               <PricingBlock order={order} />
+              <VaultEscrowBlock order={order} />
               <TimelineBlock order={order} />
             </div>
             <DrawerActions order={order} onClose={onClose} />
@@ -350,6 +370,274 @@ function TimelineBlock({ order }: { order: Order }) {
       </div>
     </section>
   );
+}
+
+// ── Vault escrow block ─────────────────────────────────────────
+//
+// Live on-chain view of the order's escrow + the buyer's release CTA.
+// Reads G3MXVault.orders(id) for the canonical status (Funded/Released/
+// Refunded) and exposes vault.confirmOrder(id) so the buyer can release
+// funds to the booster. Renders only for orders persisted with a
+// vaultOrderId — legacy/mock orders and non-vault payment methods fall
+// through with nothing rendered.
+
+function VaultEscrowBlock({ order }: { order: Order }) {
+  const vaultOrderIdRaw = order.vaultOrderId;
+  if (!vaultOrderIdRaw) return null;
+
+  const vaultOrderId = BigInt(vaultOrderIdRaw);
+  const { address } = useAccount();
+  const chainId = useChainId();
+  const { data: onChainOrder, refetch: refetchVaultOrder } =
+    useVaultOrder(vaultOrderId);
+
+  // Tuple layout per G3MXVault.orders(uint256) outputs:
+  //   [buyer, seller, amount, depositFee, status, createdAt]
+  const tuple = onChainOrder as
+    | readonly [`0x${string}`, `0x${string}`, bigint, bigint, number, bigint]
+    | undefined;
+  const onChainBuyer = tuple?.[0];
+  const onChainStatus = tuple?.[4];
+
+  const isBuyer =
+    Boolean(address) &&
+    Boolean(onChainBuyer) &&
+    address!.toLowerCase() === onChainBuyer!.toLowerCase();
+  const canRelease = onChainStatus === VAULT_STATUS.Funded && isBuyer;
+
+  const [releaseTxHash, setReleaseTxHash] = useState<Hex | null>(null);
+  const [releaseError, setReleaseError] = useState<string | null>(null);
+  const { writeContractAsync, isPending: isSigning } = useWriteContract();
+  const { isLoading: isConfirming, data: receipt } =
+    useWaitForTransactionReceipt({ hash: releaseTxHash ?? undefined });
+
+  // After the release tx confirms, refresh on-chain state and propagate
+  // the new status into the off-chain order so /account/orders updates
+  // without a page reload. updateOrder dispatches ORDERS_UPDATED_EVENT,
+  // which useOrders() listens for.
+  useEffect(() => {
+    if (!receipt || receipt.status !== "success") return;
+    void refetchVaultOrder();
+    void syncOrderAfterRelease(order);
+  }, [receipt, order, refetchVaultOrder]);
+
+  async function handleRelease() {
+    setReleaseError(null);
+    setReleaseTxHash(null);
+    if (VAULT_ADDRESS === "0x") {
+      setReleaseError(
+        "Vault address not configured. Set NEXT_PUBLIC_VAULT_ADDRESS to enable releases.",
+      );
+      return;
+    }
+    try {
+      const hash = await writeContractAsync({
+        address: VAULT_ADDRESS,
+        abi: G3MX_VAULT_ABI,
+        functionName: "confirmOrder",
+        args: [vaultOrderId],
+      });
+      setReleaseTxHash(hash);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Release failed.";
+      setReleaseError(msg.split("\n")[0] ?? "Release failed.");
+    }
+  }
+
+  const isPending = isSigning || isConfirming;
+  const releaseSucceeded = receipt?.status === "success";
+
+  return (
+    <section className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-panel-elevated)]/60 p-4">
+      <header className="flex items-center justify-between gap-3 mb-3">
+        <div className="text-[10px] font-mono uppercase tracking-[0.22em] text-white/55">
+          On-chain escrow
+        </div>
+        <VaultStatusPill status={onChainStatus} />
+      </header>
+
+      <div className="grid grid-cols-2 gap-3 text-xs">
+        <div className="rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-bg-deep)]/40 px-3 py-2">
+          <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-white/45">
+            Vault order
+          </div>
+          <div className="mt-0.5 font-mono text-white tabular-nums">
+            #{vaultOrderId.toString()}
+          </div>
+        </div>
+        <div className="rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-bg-deep)]/40 px-3 py-2">
+          <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-white/45">
+            Contract status
+          </div>
+          <div className="mt-0.5 text-white">
+            {onChainStatus === undefined
+              ? "Reading…"
+              : orderStatusLabelShort(onChainStatus)}
+          </div>
+        </div>
+      </div>
+
+      {/* Buyer-only release CTA */}
+      {canRelease && !releaseSucceeded && (
+        <button
+          type="button"
+          onClick={handleRelease}
+          disabled={isPending}
+          className={cn(
+            "mt-4 w-full inline-flex items-center justify-center gap-2 h-11 rounded-full",
+            "text-sm font-semibold text-[var(--color-text-inverse)] cursor-pointer",
+            "bg-[var(--color-neon-cyan)] hover:brightness-110 active:scale-[0.985]",
+            "shadow-[0_4px_20px_oklch(78%_0.18_200_/_22%)]",
+            "transition-[filter,transform] duration-150",
+            "disabled:opacity-60 disabled:cursor-not-allowed disabled:active:scale-100",
+          )}
+        >
+          {isSigning ? (
+            <>
+              <Loader2 className="size-4 animate-spin" /> Confirm in wallet…
+            </>
+          ) : isConfirming ? (
+            <>
+              <Loader2 className="size-4 animate-spin" /> Releasing on-chain…
+            </>
+          ) : (
+            <>
+              <Lock className="size-4" /> Release to booster
+            </>
+          )}
+        </button>
+      )}
+
+      {releaseSucceeded && (
+        <div className="mt-4 flex items-center gap-2 text-xs text-[var(--color-success)]">
+          <CheckCircle2 className="size-4 shrink-0" />
+          Released — booster now has vault credit to withdraw.
+        </div>
+      )}
+
+      {releaseError && (
+        <div className="mt-3 flex items-start gap-2 text-xs text-[var(--color-danger)]">
+          <AlertCircle className="size-3.5 mt-0.5 shrink-0" />
+          <span>{releaseError}</span>
+        </div>
+      )}
+
+      {/* Tx links — always rendered when available */}
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] font-mono uppercase tracking-[0.2em] text-white/45">
+        {order.vaultTxHash && (
+          <a
+            href={getTxExplorerUrl(chainId, order.vaultTxHash as Hex)}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 hover:text-white transition-colors"
+          >
+            Lock tx <ExternalLink className="size-2.5" />
+          </a>
+        )}
+        {releaseTxHash && (
+          <a
+            href={getTxExplorerUrl(chainId, releaseTxHash)}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 hover:text-white transition-colors"
+          >
+            Release tx <ExternalLink className="size-2.5" />
+          </a>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function VaultStatusPill({ status }: { status: number | undefined }) {
+  const meta = vaultPillMeta(status);
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full text-[10px] font-mono uppercase tracking-[0.18em] border",
+        meta.classes,
+      )}
+    >
+      <meta.icon className="size-3" />
+      {meta.label}
+    </span>
+  );
+}
+
+interface VaultPillMeta {
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  classes: string;
+}
+
+function vaultPillMeta(status: number | undefined): VaultPillMeta {
+  switch (status) {
+    case VAULT_STATUS.Funded:
+      return {
+        label: "Funded",
+        icon: ShieldAlert,
+        classes:
+          "border-[var(--color-neon-cyan)]/40 bg-[var(--color-neon-cyan)]/10 text-[var(--color-neon-cyan)]",
+      };
+    case VAULT_STATUS.Released:
+      return {
+        label: "Released",
+        icon: CheckCircle2,
+        classes:
+          "border-[var(--color-success)]/40 bg-[var(--color-success)]/10 text-[var(--color-success)]",
+      };
+    case VAULT_STATUS.Refunded:
+      return {
+        label: "Refunded",
+        icon: RotateCcw,
+        classes: "border-white/15 bg-white/5 text-white/65",
+      };
+    default:
+      // None (status 0) or undefined while the read is in flight.
+      return {
+        label: "Reading…",
+        icon: Loader2,
+        classes: "border-white/15 bg-white/5 text-white/55",
+      };
+  }
+}
+
+/** Shorter label than orderStatusLabel() — for the compact info cell. */
+function orderStatusLabelShort(status: number): string {
+  switch (status) {
+    case VAULT_STATUS.None:
+      return "No record";
+    case VAULT_STATUS.Funded:
+      return "Funds in escrow";
+    case VAULT_STATUS.Released:
+      return "Released to booster";
+    case VAULT_STATUS.Refunded:
+      return "Refunded to buyer";
+    default:
+      return `Unknown (${status})`;
+  }
+}
+
+/**
+ * Mirror an on-chain release into the off-chain Order: flip status to
+ * "completed", flag escrowReleased, and append a timeline event. The
+ * useOrders() hook picks up the change via ORDERS_UPDATED_EVENT.
+ */
+async function syncOrderAfterRelease(order: Order): Promise<void> {
+  const completedAt = new Date().toISOString();
+  const completedEvent: OrderTimelineEvent = {
+    id: `t${order.timeline.length + 1}`,
+    type: "completed",
+    title: "Escrow released",
+    detail: "You confirmed delivery — vault credit moved to the booster.",
+    at: completedAt,
+  };
+  await updateOrder(order.id, {
+    status: "completed",
+    timeline: [...order.timeline, completedEvent],
+    pricing: { ...order.pricing, escrowReleased: true },
+    sla: { ...order.sla, completedAt },
+  });
 }
 
 // ── Footer actions ─────────────────────────────────────────────
