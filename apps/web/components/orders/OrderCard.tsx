@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight, MessageSquare, Star, Tv, Zap } from "lucide-react";
+import { ChevronRight, Clock, MapPin, Star } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import {
   formatCountdown,
@@ -23,19 +23,43 @@ const ACCENT_COLOR: Record<Order["service"]["accent"], string> = {
   amber: "var(--color-neon-amber)",
 };
 
+// ─────────────────────────────────────────────────────────────────────────
+//   OrderCard — "receipt-style" tile
+// ─────────────────────────────────────────────────────────────────────────
+//
+//   Designed so the buyer can answer "what did I order?" in under a second:
+//   a large emoji hero on the left, Archivo Black headline for the service
+//   title, and a single readable description line for the climb. Everything
+//   that isn't part of "what did I buy" (booster chips, message counts,
+//   add-on toggles) lives in the detail drawer instead.
+//
+//   Layout:
+//     ┌──────────────────────────────────────────────────────────────┐
+//     │  ┌──────┐  GAME · TYPE                     [ STATUS BADGE ] │
+//     │  │ EMOJI│                                                    │
+//     │  │ TILE │  ORDER TITLE  (Archivo Black, accent-glowing)      │
+//     │  └──────┘  Plat II → Diamond I                               │
+//     │                                                              │
+//     │  ┌─ Region ─┐ ┌─ Queue ─┐ ┌─ ETA ─┐                           │
+//     │                                                              │
+//     │  [progress bar — only when active]                            │
+//     │                                                              │
+//     │  ────────────────────────────────────────────────────────    │
+//     │  @booster · ★ 5.00            $89.99 USDC   ORD · 8ML22L  >  │
+//     └──────────────────────────────────────────────────────────────┘
+//
+
 export function OrderCard({ order, onOpen }: Props) {
   const accent = ACCENT_COLOR[order.service.accent];
   const progressPct = Math.round(order.ranks.progress * 100);
   const isInProgress = order.status === "in_progress";
+  const isActive =
+    isInProgress || order.status === "accepted" || order.status === "review";
   const placedAgo = formatRelativeTime(order.sla.placedAt);
 
-  // Compute the "live ETA" countdown — when boost is active and SLA is in-flight
+  // Short countdown line shown next to the progress bar when relevant.
   const etaText = (() => {
-    if (
-      isInProgress &&
-      order.sla.startedAt &&
-      progressPct < 100
-    ) {
+    if (isInProgress && order.sla.startedAt && progressPct < 100) {
       const startedAt = new Date(order.sla.startedAt).getTime();
       const dueAt = startedAt + order.sla.etaHours * 60 * 60 * 1000;
       return formatCountdown(new Date(dueAt).toISOString());
@@ -44,7 +68,6 @@ export function OrderCard({ order, onOpen }: Props) {
       return `Auto-release ${formatCountdown(order.sla.autoReleaseAt)}`;
     }
     if (order.status === "accepted") return "Starting soon";
-    if (order.status === "completed") return "Delivered";
     return null;
   })();
 
@@ -52,41 +75,52 @@ export function OrderCard({ order, onOpen }: Props) {
     <button
       type="button"
       onClick={() => onOpen(order)}
+      aria-label={`Order ${formatOrderId(order.id)} — ${order.service.title}`}
       className={cn(
         "group relative w-full text-left",
         "rounded-2xl border border-[var(--color-border-subtle)]",
         "bg-[var(--color-bg-panel)]/70 hover:bg-[var(--color-bg-panel)]",
-        "p-4 sm:p-5 cursor-pointer transition-[border-color,background-color,transform]",
+        "p-5 sm:p-6 cursor-pointer",
+        "transition-[border-color,background-color,transform,box-shadow] duration-200",
         "hover:border-[var(--color-border-strong)] hover:-translate-y-0.5",
+        "hover:shadow-[0_8px_28px_-12px_rgba(0,0,0,0.55)]",
         "focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-neon-cyan)]/60",
       )}
     >
-      {/* Top row: cover + game/type + status */}
-      <div className="flex items-start gap-4">
-        <span
-          aria-hidden
-          className="grid place-items-center size-12 sm:size-14 rounded-xl shrink-0 text-2xl sm:text-3xl"
-          style={{
-            background: `${accent}1f`,
-            border: `1px solid ${accent}55`,
-            boxShadow: `0 0 24px ${accent}25`,
-          }}
-        >
-          {order.service.coverEmoji}
-        </span>
+      {/* Atmospheric accent strip — left edge glow, anchored to the
+          service color so the user can scan by category at a glance. */}
+      <span
+        aria-hidden
+        className="absolute inset-y-5 left-0 w-[3px] rounded-full"
+        style={{
+          background: `linear-gradient(180deg, ${accent}, transparent 90%)`,
+          boxShadow: `0 0 12px ${accent}55`,
+        }}
+      />
+
+      {/* ── Hero row: emoji + title + status ────────────────────── */}
+      <div className="flex items-start gap-4 sm:gap-5">
+        <EmojiTile emoji={order.service.coverEmoji} accent={accent} />
 
         <div className="flex-1 min-w-0">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <div className="text-[10px] font-mono uppercase tracking-[0.22em] text-white/55">
+              <div className="text-[11px] font-mono uppercase tracking-[0.22em] text-white/55">
                 {order.service.game} · {order.service.type}
               </div>
-              <div className="mt-1 text-sm sm:text-base font-semibold text-white truncate">
+              <h3
+                className="mt-1.5 text-lg sm:text-xl text-white tracking-tight truncate"
+                style={{
+                  fontFamily: "var(--font-archivo)",
+                  letterSpacing: "-0.01em",
+                  textShadow: `0 1px 14px ${accent}22`,
+                }}
+              >
                 {order.service.title}
-              </div>
-              <div className="mt-1 text-xs text-white/65">
+              </h3>
+              <div className="mt-1.5 text-sm text-white/75 truncate">
                 <span className="font-mono">{order.ranks.from}</span>
-                <span className="mx-1.5 text-white/40">→</span>
+                <span className="mx-2 text-white/35">→</span>
                 <span className="font-mono text-white">{order.ranks.to}</span>
               </div>
             </div>
@@ -95,117 +129,173 @@ export function OrderCard({ order, onOpen }: Props) {
         </div>
       </div>
 
-      {/* Progress bar (only if relevant) */}
-      {(isInProgress || order.status === "accepted" || order.status === "review") && (
+      {/* ── Description spec row ─────────────────────────────────
+           Three glanceable facts — region, queue, ETA — so the buyer
+           sees exactly *what* they purchased without opening the drawer. */}
+      <div className="mt-4 grid grid-cols-3 gap-2">
+        <SpecTile
+          icon={MapPin}
+          label="Region"
+          value={order.options.region}
+        />
+        <SpecTile
+          icon={Star}
+          label="Queue"
+          value={order.options.queue}
+        />
+        <SpecTile
+          icon={Clock}
+          label="ETA"
+          value={fmtEta(order.sla.etaHours)}
+        />
+      </div>
+
+      {/* ── Progress (only when relevant) ─────────────────────── */}
+      {isActive && (
         <div className="mt-4">
           <div className="h-1.5 rounded-full overflow-hidden bg-[var(--color-bg-panel-elevated)]">
             <div
-              className="h-full transition-[width] duration-[var(--duration-slow,_500ms)]"
+              className="h-full transition-[width] duration-500"
               style={{
                 width: `${Math.max(2, progressPct)}%`,
                 background: `linear-gradient(90deg, ${accent}, var(--color-neon-cyan))`,
-                boxShadow: `0 0 8px ${accent}`,
+                boxShadow: `0 0 10px ${accent}`,
               }}
             />
           </div>
-          <div className="mt-1.5 flex items-center justify-between text-[10px] font-mono text-white/55">
-            <span>{progressPct}%</span>
-            {etaText && <span className="text-white/70">{etaText}</span>}
+          <div className="mt-2 flex items-center justify-between text-[11px] font-mono">
+            <span className="text-white/55 tabular-nums">{progressPct}%</span>
+            {etaText && (
+              <span className="text-white/75 tabular-nums">{etaText}</span>
+            )}
           </div>
         </div>
       )}
 
-      {/* Bottom row: booster + options + price + cta */}
-      <div className="mt-4 pt-3 border-t border-[var(--color-border-subtle)] flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2 min-w-0">
-          <span
-            aria-hidden
-            className="grid place-items-center size-7 rounded-full shrink-0 text-xs font-semibold"
-            style={{
-              background: `linear-gradient(135deg, hsl(${hash(order.booster.handle) % 360} 80% 55%), hsl(${(hash(order.booster.handle) + 60) % 360} 90% 60%))`,
-            }}
-          >
-            {order.booster.handle.slice(0, 1).toUpperCase()}
-          </span>
-          <div className="min-w-0 leading-tight">
-            <div className="text-xs font-medium text-white truncate">
-              @{order.booster.handle}
-            </div>
-            <div className="flex items-center gap-1 text-[10px] text-white/55">
-              <Star
-                className="size-2.5 fill-[var(--color-neon-amber)] text-[var(--color-neon-amber)]"
-              />
-              <span className="font-mono tabular-nums">
-                {order.booster.rating.toFixed(2)}
-              </span>
-              <span className="text-white/30">·</span>
-              <span>{order.booster.totalCompleted} done</span>
-            </div>
-          </div>
-
-          {/* Option chips, only the active ones */}
-          <div className="hidden md:flex items-center gap-1 ml-3 shrink-0">
-            {order.options.streamAlong && (
-              <Chip icon={Tv} label="Stream" />
-            )}
-            {order.options.priority && (
-              <Chip icon={Zap} label="Priority" />
-            )}
-            {order.unreadMessages > 0 && (
-              <Chip
-                icon={MessageSquare}
-                label={`${order.unreadMessages} new`}
-                tone="amber"
-              />
-            )}
-          </div>
-        </div>
+      {/* ── Bottom row: booster + price + chevron ─────────────── */}
+      <div className="mt-5 pt-4 border-t border-[var(--color-border-subtle)] flex items-center justify-between gap-3">
+        <BoosterStrip
+          handle={order.booster.handle}
+          rating={order.booster.rating}
+        />
 
         <div className="flex items-center gap-3 shrink-0">
           <div className="text-right leading-tight">
-            <div className="text-sm font-semibold text-white tabular-nums font-mono">
+            <div
+              className="text-base sm:text-lg text-white tabular-nums"
+              style={{
+                fontFamily: "var(--font-archivo)",
+                letterSpacing: "-0.01em",
+              }}
+            >
               {formatPrice(order.pricing.amount, order.pricing.currency)}
             </div>
-            <div className="text-[10px] font-mono text-white/45">
-              {formatOrderId(order.id)}
+            <div className="text-[10px] font-mono uppercase tracking-[0.22em] text-white/45 mt-0.5">
+              {formatOrderId(order.id)} · {placedAgo}
             </div>
           </div>
-          <ChevronRight
-            className="size-4 text-white/40 transition-transform group-hover:translate-x-0.5 group-hover:text-white/70"
-          />
+          <ChevronRight className="size-4 text-white/40 transition-transform group-hover:translate-x-0.5 group-hover:text-white/75" />
         </div>
-      </div>
-
-      {/* Footnote: when placed */}
-      <div className="mt-2 text-[10px] font-mono text-white/35">
-        Placed {placedAgo}
       </div>
     </button>
   );
 }
 
-function Chip({
+// ── Hero emoji tile ───────────────────────────────────────────────
+
+function EmojiTile({ emoji, accent }: { emoji: string; accent: string }) {
+  return (
+    <div className="relative shrink-0">
+      <span
+        aria-hidden
+        className="grid place-items-center size-16 sm:size-20 rounded-2xl text-4xl sm:text-5xl"
+        style={{
+          background: `radial-gradient(circle at 30% 25%, ${accent}33, ${accent}0a 70%)`,
+          border: `1px solid ${accent}45`,
+          boxShadow: `0 0 28px ${accent}25, inset 0 1px 0 rgb(255 255 255 / 8%)`,
+        }}
+      >
+        {emoji}
+      </span>
+      {/* subtle bottom shadow grounds the tile against the card */}
+      <span
+        aria-hidden
+        className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-10 h-1 rounded-full blur-md"
+        style={{ background: `${accent}55` }}
+      />
+    </div>
+  );
+}
+
+// ── Single-fact spec tile ─────────────────────────────────────────
+
+function SpecTile({
   icon: Icon,
   label,
-  tone = "default",
+  value,
 }: {
   icon: React.ComponentType<{ className?: string }>;
   label: string;
-  tone?: "default" | "amber";
+  value: string;
 }) {
   return (
-    <span
+    <div
       className={cn(
-        "inline-flex items-center gap-1 px-2 h-5 rounded-full text-[10px] font-medium border",
-        tone === "amber"
-          ? "border-[var(--color-neon-amber)]/40 bg-[var(--color-neon-amber)]/10 text-[var(--color-neon-amber)]"
-          : "border-[var(--color-border-subtle)] bg-[var(--color-bg-panel-elevated)]/60 text-white/70",
+        "min-w-0 rounded-xl px-3 py-2.5",
+        "border border-[var(--color-border-subtle)]",
+        "bg-[var(--color-bg-panel-elevated)]/40",
       )}
     >
-      <Icon className="size-2.5" />
-      {label}
-    </span>
+      <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-[0.2em] text-white/45">
+        <Icon className="size-3 shrink-0" />
+        {label}
+      </div>
+      <div className="mt-1 text-sm font-semibold text-white truncate">
+        {value}
+      </div>
+    </div>
   );
+}
+
+// ── Booster identity strip ────────────────────────────────────────
+
+function BoosterStrip({
+  handle,
+  rating,
+}: {
+  handle: string;
+  rating: number;
+}) {
+  return (
+    <div className="flex items-center gap-2 min-w-0">
+      <span
+        aria-hidden
+        className="grid place-items-center size-8 rounded-full shrink-0 text-xs font-bold text-white"
+        style={{
+          background: `linear-gradient(135deg, hsl(${hash(handle) % 360} 80% 55%), hsl(${(hash(handle) + 60) % 360} 90% 60%))`,
+        }}
+      >
+        {handle.slice(0, 1).toUpperCase()}
+      </span>
+      <div className="min-w-0 leading-tight">
+        <div className="text-sm font-semibold text-white truncate">
+          @{handle}
+        </div>
+        <div className="flex items-center gap-1 text-[11px] text-white/55">
+          <Star className="size-2.5 fill-[var(--color-neon-amber)] text-[var(--color-neon-amber)]" />
+          <span className="font-mono tabular-nums">{rating.toFixed(2)}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── helpers ───────────────────────────────────────────────────────
+
+function fmtEta(hours: number): string {
+  if (hours < 24) return `${hours}h`;
+  const d = Math.round(hours / 24);
+  return `${d}d`;
 }
 
 function hash(s: string): number {

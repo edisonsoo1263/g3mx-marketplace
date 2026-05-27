@@ -58,6 +58,7 @@ export default function BoostPDPPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const listings = useListings();
+  const { user, isAuthenticated } = useAuth();
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [activeAddons, setActiveAddons] = useState<Record<string, boolean>>({});
 
@@ -87,6 +88,13 @@ export default function BoostPDPPage() {
 
   const qa = mockQA(listing);
   const stock = computeStock(listing);
+  // Sellers can't buy their own work. Mirrors the ReviewsBlock guard so we
+  // detect ownership the same way across the page. Anonymous viewers can
+  // still buy — only blocks when the signed-in Privy id matches the seller.
+  const isOwnListing =
+    isAuthenticated &&
+    user?.id != null &&
+    user.id === listing.boosterAvatarSeed;
 
   return (
     <>
@@ -141,6 +149,7 @@ export default function BoostPDPPage() {
                   totalPrice={totalPrice}
                   totalAddOns={totalAddOns}
                   stock={stock}
+                  isOwnListing={isOwnListing}
                   onBuy={() => setCheckoutOpen(true)}
                 />
                 <GuaranteesCard listing={listing} />
@@ -151,9 +160,10 @@ export default function BoostPDPPage() {
       </main>
       <Footer />
 
-      {/* Checkout */}
+      {/* Checkout — never opens on a self-owned listing, even if state gets
+          flipped via dev tools. The CheckoutDrawer has its own guard too. */}
       <CheckoutDrawer
-        listing={checkoutOpen ? listing : null}
+        listing={checkoutOpen && !isOwnListing ? listing : null}
         onClose={() => setCheckoutOpen(false)}
       />
     </>
@@ -970,12 +980,14 @@ function PriceCard({
   totalPrice,
   totalAddOns,
   stock,
+  isOwnListing,
   onBuy,
 }: {
   listing: BoostListing;
   totalPrice: number;
   totalAddOns: number;
   stock: { available: number; tone: "ok" | "low" };
+  isOwnListing: boolean;
   onBuy: () => void;
 }) {
   return (
@@ -1013,9 +1025,13 @@ function PriceCard({
         </span>
       </div>
 
-      <Button onClick={onBuy} size="lg" className="w-full">
-        Buy now <ArrowRight className="size-4" />
-      </Button>
+      {isOwnListing ? (
+        <OwnListingBlock />
+      ) : (
+        <Button onClick={onBuy} size="lg" className="w-full">
+          Buy now <ArrowRight className="size-4" />
+        </Button>
+      )}
 
       <div className="grid grid-cols-3 gap-2 pt-2 border-t border-white/10">
         <MicroStat
@@ -1037,6 +1053,46 @@ function PriceCard({
           accent="var(--color-neon-amber)"
         />
       </div>
+    </div>
+  );
+}
+
+/**
+ * Rendered in place of the Buy Now button when the signed-in user is the
+ * seller of this listing. Reads as a friendly "this is yours" callout +
+ * routes them to the listings management surface so they can edit, pause,
+ * or remove the listing instead.
+ */
+function OwnListingBlock() {
+  return (
+    <div className="space-y-2">
+      <div
+        className={cn(
+          "flex items-start gap-2.5 rounded-xl border border-[var(--color-neon-cyan)]/30 bg-[var(--color-neon-cyan)]/8 px-4 py-3",
+        )}
+      >
+        <ShieldCheck className="size-4 text-[var(--color-neon-cyan)] mt-0.5 shrink-0" />
+        <div className="min-w-0 leading-tight">
+          <div className="text-sm font-semibold text-white">
+            This is your own listing
+          </div>
+          <p className="mt-0.5 text-xs text-white/65 leading-relaxed">
+            Sellers can&apos;t buy from themselves — manage availability,
+            price, or pause the listing from your account.
+          </p>
+        </div>
+      </div>
+      <Link
+        href="/account/settings?tab=listings"
+        className={cn(
+          "inline-flex items-center justify-center gap-2 h-11 w-full rounded-full",
+          "text-sm font-semibold border border-[var(--color-border-strong)] bg-[var(--color-bg-panel-elevated)]/70 text-white",
+          "hover:border-[var(--color-neon-cyan)]/60 hover:text-[var(--color-neon-cyan)]",
+          "cursor-pointer transition-colors",
+        )}
+      >
+        Manage listing <ArrowRight className="size-4" />
+      </Link>
     </div>
   );
 }

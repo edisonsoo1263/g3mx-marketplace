@@ -186,8 +186,12 @@ function Stat({
         </span>
       </div>
       <div
-        className="mt-2 font-display text-2xl font-bold text-white tabular-nums"
-        style={{ textShadow: pulse ? `0 0 16px ${c}` : undefined }}
+        className="mt-2 text-2xl text-white tabular-nums"
+        style={{
+          fontFamily: "var(--font-archivo)",
+          letterSpacing: "-0.01em",
+          textShadow: pulse ? `0 0 16px ${c}` : undefined,
+        }}
       >
         {value}
       </div>
@@ -275,7 +279,10 @@ function EmptyState({ tab }: { tab: OrderTab }) {
       <div className="mx-auto grid place-items-center size-14 rounded-full bg-[var(--color-bg-panel-elevated)] border border-[var(--color-border-subtle)] mb-5">
         <ShoppingBag className="size-6 text-[var(--color-neon-cyan)]" />
       </div>
-      <h2 className="font-display text-xl font-bold text-white">
+      <h2
+        className="text-2xl text-white tracking-tight"
+        style={{ fontFamily: "var(--font-archivo)", letterSpacing: "-0.01em" }}
+      >
         {msg.title}
       </h2>
       <p className="mt-2 text-white/65 max-w-md mx-auto text-sm">{msg.sub}</p>

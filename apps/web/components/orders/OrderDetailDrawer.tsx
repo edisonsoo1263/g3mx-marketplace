@@ -172,7 +172,13 @@ function ServiceBlock({ order }: { order: Order }) {
           <div className="text-[11px] font-mono uppercase tracking-[0.22em] text-white/55">
             {order.service.game} · {order.service.type}
           </div>
-          <h2 className="mt-1 font-display text-xl font-bold text-white">
+          <h2
+            className="mt-1 text-2xl text-white tracking-tight"
+            style={{
+              fontFamily: "var(--font-archivo)",
+              letterSpacing: "-0.01em",
+            }}
+          >
             {order.service.title}
           </h2>
           <div className="mt-1.5 text-sm text-white/75">

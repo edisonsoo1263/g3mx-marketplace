@@ -173,6 +173,17 @@ export function CheckoutDrawer({ listing, onClose }: Props) {
       return;
     }
 
+    // Defense-in-depth: sellers can't buy their own listing. The PriceCard
+    // already hides the Buy button in this case, but this guard catches
+    // stale drawer state, dev-tool tampering, or any future entry point
+    // we forget about — and surfaces a clear error instead of locking the
+    // seller's own USDC into their own vault credit.
+    if (user.id === listing.boosterAvatarSeed) {
+      setStatus("error");
+      setErrorMsg("You can't buy your own listing.");
+      return;
+    }
+
     // Phase 1 only wires USDC on Base. Other (token, chain) pairs stay
     // UI-only until their vaults ship — guard against any non-USDC option
     // sneaking through.
