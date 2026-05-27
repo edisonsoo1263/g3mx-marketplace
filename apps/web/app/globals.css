@@ -88,7 +88,6 @@
 @layer base {
   html {
     color-scheme: dark;
-    scrollbar-gutter: stable;
   }
 
   body {
@@ -99,6 +98,27 @@
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
     min-height: 100vh;
+    /* Defensive: never let a stray absolutely-positioned child, marquee,
+       or wide grid push the document past the viewport on mobile. Hero
+       and similar sections still own their own overflow-hidden for the
+       atmosphere blobs and tickers — this is just the last line of
+       defense so the page can never grow a horizontal scrollbar.
+
+       Uses `clip` (not `hidden`) so the body doesn't become a scrolling
+       container — that would break `position: sticky` on the Navbar. */
+    overflow-x: clip;
+  }
+
+  /* scrollbar-gutter: stable reserves space for a classic scrollbar so
+     long pages don't shift content sideways when the scrollbar appears.
+     Only useful on devices that actually have a classic scrollbar — iOS
+     Safari and Android Chrome use overlay scrollbars, and reserving the
+     gutter there leaves a visible empty strip on the right edge of every
+     page. Gate by (pointer: fine) which correlates with desktop+mouse. */
+  @media (pointer: fine) {
+    html {
+      scrollbar-gutter: stable;
+    }
   }
 
   h1, h2, h3, h4 {
