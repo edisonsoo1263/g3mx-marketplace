@@ -74,8 +74,10 @@ export function Navbar() {
           {collapsed ? <PanelLeftOpen className="size-5" /> : <PanelLeftClose className="size-5" />}
         </button>
 
-        {/* Search */}
-        <form onSubmit={onSubmit} className="flex-1 max-w-2xl" role="search">
+        {/* Search — min-w-0 lets the form shrink under flex pressure (the
+            default input intrinsic min-width would otherwise push the
+            WalletChip off-screen on narrow viewports). */}
+        <form onSubmit={onSubmit} className="flex-1 min-w-0 max-w-2xl" role="search">
           <BorderBeam size="md" colorVariant="colorful" theme="dark" className="block">
             <label
               className={cn(

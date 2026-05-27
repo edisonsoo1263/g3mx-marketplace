@@ -205,8 +205,14 @@ function WalletChip({ user, active, onClick }: WalletChipProps) {
     const formatted = Number(
       formatUnits(rawBalance as bigint, USDC_DEFAULT_DECIMALS),
     );
-    // Two decimal places below $1000, no decimals above ($1,234 instead
-    // of $1,234.56) so the chip stays narrow at higher balances.
+    // Keep the chip narrow on mobile so a whale's balance doesn't push the
+    // search bar off-screen:
+    //   < $1,000        → $123.45     (two decimals)
+    //   $1k – $9,999    → $1,234      (rounded, with separators)
+    //   ≥ $10,000       → $12.3k / $1.2M / $1.2B (compact notation)
+    if (formatted >= 10_000) {
+      return formatCompactUsd(formatted);
+    }
     if (formatted >= 1000) {
       return `$${Math.round(formatted).toLocaleString()}`;
     }
@@ -238,7 +244,7 @@ function WalletChip({ user, active, onClick }: WalletChipProps) {
         onClick={onClick}
         aria-expanded={active}
         aria-label="Open user menu"
-        className="flex items-center gap-2 h-9 pl-1 pr-3.5 rounded-full bg-[var(--color-bg-deep)] cursor-pointer"
+        className="flex items-center gap-2 h-9 pl-1 pr-3 sm:pr-3.5 rounded-full bg-[var(--color-bg-deep)] cursor-pointer"
       >
         <Avatar
           seed={user.id}
@@ -684,6 +690,19 @@ function Avatar({
       {initial}
     </span>
   );
+}
+
+/**
+ * Compact USD formatter for the WalletChip — used for amounts ≥ $10,000 so
+ * the navbar chip stays narrow on mobile. Outputs like "$12.3k", "$1.2M",
+ * "$1.2B" via Intl.NumberFormat's "compact" notation.
+ */
+function formatCompactUsd(n: number): string {
+  const compact = new Intl.NumberFormat("en-US", {
+    notation: "compact",
+    maximumFractionDigits: 1,
+  }).format(n);
+  return `$${compact}`;
 }
 
 /**

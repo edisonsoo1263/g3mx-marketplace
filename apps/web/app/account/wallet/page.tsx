@@ -373,7 +373,7 @@ function BalanceCard({
           <div className="text-xs text-white/60 truncate">{subtitle}</div>
         </div>
       </header>
-      <div className="font-display text-3xl font-black text-white tabular-nums leading-none">
+      <div className="font-display text-2xl sm:text-3xl font-black text-white tabular-nums leading-none truncate">
         {formatted}
       </div>
       <div className="mt-1.5 text-[10px] font-mono uppercase tracking-[0.22em] text-white/40">
