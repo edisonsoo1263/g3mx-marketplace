@@ -13,6 +13,8 @@ import {
   Sparkles,
   X,
   ArrowRightLeft,
+  Package,
+  Store,
 } from "lucide-react";
 import { useSidebar } from "@/hooks/useSidebar";
 import { useAuth } from "@/hooks/useAuth";
@@ -69,6 +71,8 @@ export function Sidebar() {
   ];
 
   const profileLinks: NavItem[] = [
+    { href: "/account/orders", label: t("sidebar.orders"), icon: Package },
+    { href: "/account/listings", label: t("sidebar.listings"), icon: Store },
     { href: "/account/settings", label: t("sidebar.profile"), icon: UserCircle },
   ];
 

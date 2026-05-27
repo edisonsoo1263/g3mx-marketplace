@@ -20,9 +20,7 @@ import {
   Copy,
   ExternalLink,
   Globe,
-  ListOrdered,
   Lock,
-  Package,
   Plus,
   Settings as SettingsIcon,
   Share2,
@@ -40,8 +38,6 @@ import {
 import { useRouter } from "next/navigation";
 import { BorderBeam } from "border-beam";
 import { Navbar } from "@/components/layout/Navbar";
-import { OrdersPanel } from "@/components/account/OrdersPanel";
-import { ListingsPanel } from "@/components/account/ListingsPanel";
 import { Footer } from "@/components/sections/Footer";
 import { Button } from "@/components/ui/Button";
 import { useAuth, type UnifiedUser } from "@/hooks/useAuth";
@@ -239,7 +235,7 @@ export default function AccountSettingsPage() {
 
 // ─── Main body — only rendered when authenticated ──────────────────────
 
-type TabId = "settings" | "orders" | "listings" | "wallet";
+type TabId = "settings" | "wallet";
 
 function SettingsBody({ user }: { user: UnifiedUser }) {
   const privyConfigured = Boolean(process.env.NEXT_PUBLIC_PRIVY_APP_ID);
@@ -287,8 +283,6 @@ function SettingsBody({ user }: { user: UnifiedUser }) {
       <ProfileBanner user={user} />
       <AccountTabs active={tab} onChange={setTab} />
 
-      {tab === "orders" && <OrdersPanel />}
-      {tab === "listings" && <ListingsPanel />}
       {tab === "wallet" && <WalletPanel user={user} />}
       {tab === "settings" && (
         <SettingsTabContent
@@ -685,10 +679,8 @@ interface TabItem {
 }
 
 const TABS: TabItem[] = [
-  { id: "orders", labelKey: "account.tab.orders", icon: Package },
-  { id: "listings", labelKey: "account.tab.listings", icon: ListOrdered },
-  { id: "wallet", labelKey: "account.tab.wallet", icon: Wallet },
   { id: "settings", labelKey: "account.tab.settings", icon: SettingsIcon },
+  { id: "wallet", labelKey: "account.tab.wallet", icon: Wallet },
 ];
 
 function AccountTabs({

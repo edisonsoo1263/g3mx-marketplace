@@ -1083,7 +1083,7 @@ function OwnListingBlock() {
         </div>
       </div>
       <Link
-        href="/account/settings?tab=listings"
+        href="/account/listings"
         className={cn(
           "inline-flex items-center justify-center gap-2 h-11 w-full rounded-full",
           "text-sm font-semibold border border-[var(--color-border-strong)] bg-[var(--color-bg-panel-elevated)]/70 text-white",

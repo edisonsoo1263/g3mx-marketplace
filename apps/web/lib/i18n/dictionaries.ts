@@ -40,6 +40,8 @@ const en: Dictionary = {
   "sidebar.topups": "Top-ups",
   "sidebar.settings": "Settings",
   "sidebar.profile": "Profile",
+  "sidebar.orders": "Orders",
+  "sidebar.listings": "Listings",
   "sidebar.comingSoon": "Coming soon",
   "sidebar.listService": "List Your Service",
 
@@ -268,6 +270,8 @@ const zhCN: Dictionary = {
   "sidebar.topups": "充值",
   "sidebar.settings": "设置",
   "sidebar.profile": "个人资料",
+  "sidebar.orders": "订单",
+  "sidebar.listings": "商品",
   "sidebar.comingSoon": "即将推出",
   "sidebar.listService": "发布服务",
 
@@ -479,6 +483,8 @@ const zhTW: Dictionary = {
   "sidebar.topups": "儲值",
   "sidebar.settings": "設定",
   "sidebar.profile": "個人資料",
+  "sidebar.orders": "訂單",
+  "sidebar.listings": "商品",
   "sidebar.comingSoon": "即將推出",
   "sidebar.listService": "發布服務",
 
