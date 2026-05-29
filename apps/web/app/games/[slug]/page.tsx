@@ -1,10 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import Link from "next/link";
 import {
-  ArrowLeft,
   ArrowRight,
   Coins,
   Gamepad2,
@@ -28,7 +27,6 @@ import { cn } from "@/lib/utils/cn";
  */
 export default function GameDetailPage() {
   const params = useParams<{ slug: string }>();
-  const router = useRouter();
   const slug = params?.slug;
 
   const [game, setGame] = useState<Game | null>(null);
@@ -64,14 +62,6 @@ export default function GameDetailPage() {
     <>
       <Navbar />
       <main className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-10 md:py-14 space-y-8">
-        <button
-          type="button"
-          onClick={() => router.back()}
-          className="inline-flex items-center gap-1.5 text-sm text-white/70 hover:text-white transition-colors cursor-pointer"
-        >
-          <ArrowLeft className="size-4" /> Back
-        </button>
-
         {loading ? (
           <SkeletonState />
         ) : notFound || !game ? (

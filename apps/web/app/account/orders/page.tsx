@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { ArrowLeft, Lock, Package } from "lucide-react";
+import { Lock, Package } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/sections/Footer";
 import { Button } from "@/components/ui/Button";
@@ -16,13 +15,6 @@ export default function MyOrdersPage() {
     <>
       <Navbar />
       <main className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-10 md:py-14 space-y-8">
-        <Link
-          href="/boosts/games"
-          className="inline-flex items-center gap-1.5 text-sm text-white/70 hover:text-white transition-colors"
-        >
-          <ArrowLeft className="size-4" /> Back to marketplace
-        </Link>
-
         <header className="space-y-3">
           <PixelBadge tone="cyan">
             <Package className="size-3" /> Buyer dashboard

@@ -1,8 +1,6 @@
 "use client";
 
-import Link from "next/link";
 import {
-  ArrowLeft,
   ChevronRight,
   Route,
   Shield,
@@ -52,14 +50,6 @@ export default function ExchangePage() {
         />
 
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-8 md:pt-12 pb-12 md:pb-20">
-          {/* Back link */}
-          <Link
-            href="/boosts/games"
-            className="inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-[0.22em] text-white/55 hover:text-white transition-colors"
-          >
-            <ArrowLeft className="size-3.5" /> Back to marketplace
-          </Link>
-
           {/* ── Header — editorial display + mono eyebrow ── */}
           <header className="mt-6 md:mt-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-end">
             <div className="lg:col-span-8">

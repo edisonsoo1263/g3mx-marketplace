@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import {
   useEffect,
   useMemo,
@@ -10,7 +9,6 @@ import {
 } from "react";
 import {
   AlertCircle,
-  ArrowLeft,
   ArrowUpFromLine,
   CheckCircle2,
   Coins,
@@ -69,13 +67,6 @@ export default function MyWalletPage() {
     <>
       <Navbar />
       <main className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8 py-10 md:py-14 space-y-8">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-1.5 text-sm text-white/70 hover:text-white transition-colors"
-        >
-          <ArrowLeft className="size-4" /> Back home
-        </Link>
-
         <header className="space-y-3">
           <PixelBadge tone="cyan">
             <Wallet className="size-3" /> Wallet

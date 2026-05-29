@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, Lock, Plus, Store } from "lucide-react";
+import { Lock, Plus, Store } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/sections/Footer";
 import { PixelBadge } from "@/components/ui/PixelBadge";
@@ -17,13 +17,6 @@ export default function MyListingsPage() {
     <>
       <Navbar />
       <main className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-10 md:py-14 space-y-8">
-        <Link
-          href="/boosts/games"
-          className="inline-flex items-center gap-1.5 text-sm text-white/70 hover:text-white transition-colors"
-        >
-          <ArrowLeft className="size-4" /> Back to marketplace
-        </Link>
-
         <header className="space-y-3 flex items-start justify-between gap-4 flex-wrap">
           <div className="space-y-3">
             <PixelBadge tone="magenta">
