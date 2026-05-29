@@ -10,7 +10,7 @@ import {
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/sections/Footer";
 import { AnimatedText } from "@/components/ui/AnimatedText";
-import { LifiTradeWidget } from "@/components/trade/LifiTradeWidget";
+import { CustomExchange } from "@/components/trade/CustomExchange";
 
 /**
  * /trade — the G3MX Exchange.
@@ -101,7 +101,7 @@ export default function ExchangePage() {
                   "flex justify-center",
                 ].join(" ")}
               >
-                <LifiTradeWidget />
+                <CustomExchange />
               </div>
               <div className="mt-3 flex items-center justify-between text-[10px] font-mono uppercase tracking-[0.25em] text-white/45">
                 <span>↳ LI.FI v3 router</span>
