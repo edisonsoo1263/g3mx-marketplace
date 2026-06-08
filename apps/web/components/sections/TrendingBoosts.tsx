@@ -1,15 +1,62 @@
 "use client";
 
 import Link from "next/link";
-import { Star, Clock, ShieldCheck, Flame, Sparkles, ArrowRight } from "lucide-react";
-import { SpotlightCard } from "@/components/ui/SpotlightCard";
-import { PixelBadge } from "@/components/ui/PixelBadge";
-import { RarityBadge } from "@/components/gamified/RarityBadge";
+import { Sparkles, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { trendingBoosts } from "@/lib/data/catalog";
+import { BoostCard } from "@/components/boosts/BoostCard";
+import { useListingsState } from "@/hooks/useListings";
+import type { BoostListing } from "@/lib/data/boostListings";
+
+/** How many listings the home shelf surfaces — two rows of four on desktop. */
+const MAX_TRENDING = 8;
+
+/**
+ * Ranks the live feed for the home shelf: hot listings first, then the
+ * most battle-tested by completed orders. Mirrors the "popular" sort on
+ * the per-game boosts page so the homepage and marketplace agree on what
+ * "trending" means.
+ */
+function pickTrending(listings: BoostListing[]): BoostListing[] {
+  return [...listings]
+    .sort(
+      (a, b) =>
+        Number(b.hot) - Number(a.hot) ||
+        b.ordersCompleted - a.ordersCompleted,
+    )
+    .slice(0, MAX_TRENDING);
+}
 
 export function TrendingBoosts() {
-  if (trendingBoosts.length === 0) {
+  const { listings, isPending } = useListingsState();
+
+  // First fetch in flight — render a skeleton instead of the empty state
+  // so a populated marketplace never flashes "No boosters live yet".
+  if (isPending) {
+    return (
+      <section className="relative py-[var(--spacing-section)]">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <SectionHeader
+            eyebrow="Trending"
+            title="Top boosters working tonight"
+            subtitle="Verified, escrowed, and tracked in real time. Pick your booster like you'd pick a teammate."
+          />
+          <div className="mt-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-5">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div
+                key={i}
+                className="aspect-[3/4] rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-panel)] animate-pulse"
+                aria-hidden
+              />
+            ))}
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  const trending = pickTrending(listings);
+
+  if (trending.length === 0) {
     return (
       <section className="relative py-[var(--spacing-section)]">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -48,62 +95,17 @@ export function TrendingBoosts() {
         />
 
         <div className="mt-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-5">
-          {trendingBoosts.map((b) => (
-            <SpotlightCard key={b.id} className="p-5 flex flex-col gap-4">
-              <div className="flex items-center justify-between">
-                <PixelBadge tone="magenta">
-                  <Flame className="size-3" /> Hot
-                </PixelBadge>
-                <RarityBadge rarity={b.rarity} />
-              </div>
-
-              <div>
-                <div className="text-xs font-mono uppercase tracking-wider text-[var(--color-text-muted)]">
-                  {b.game}
-                </div>
-                <h3 className="mt-1 font-display text-lg font-semibold text-[var(--color-text-primary)] leading-tight">
-                  {b.title}
-                </h3>
-              </div>
-
-              <div className="flex items-center gap-2 text-xs">
-                <span className="px-2 py-0.5 rounded bg-[var(--color-bg-panel-elevated)] font-mono text-[var(--color-text-secondary)]">
-                  {b.fromTier}
-                </span>
-                <span className="text-[var(--color-text-muted)]">→</span>
-                <span className="px-2 py-0.5 rounded font-mono text-[var(--color-neon-cyan)] bg-[var(--color-neon-cyan)]/10 border border-[var(--color-neon-cyan)]/30">
-                  {b.toTier}
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between text-xs text-[var(--color-text-secondary)] pt-2 border-t border-[var(--color-border-subtle)]">
-                <div className="flex items-center gap-1.5">
-                  <ShieldCheck className="size-3.5 text-[var(--color-success)]" />
-                  <span className="font-mono">{b.boosterTag}</span>
-                </div>
-                <div className="flex items-center gap-1">
-                  <Star className="size-3.5 text-[var(--color-neon-amber)] fill-current" />
-                  <span>{b.boosterRating}</span>
-                  <span className="text-[var(--color-text-muted)]">({b.ordersCompleted})</span>
-                </div>
-              </div>
-
-              <div className="flex items-end justify-between gap-3">
-                <div>
-                  <div className="text-[10px] uppercase tracking-wider text-[var(--color-text-muted)]">
-                    From
-                  </div>
-                  <div className="font-display text-2xl font-bold text-[var(--color-text-primary)]">
-                    ${b.priceUsd.toFixed(2)}
-                  </div>
-                  <div className="flex items-center gap-1 text-xs text-[var(--color-text-secondary)]">
-                    <Clock className="size-3" /> ~{b.etaHours}h
-                  </div>
-                </div>
-                <Button size="sm">Buy now</Button>
-              </div>
-            </SpotlightCard>
+          {trending.map((listing, i) => (
+            <BoostCard key={listing.id} listing={listing} index={i} />
           ))}
+        </div>
+
+        <div className="mt-8 flex justify-center">
+          <Link href="/boosts/games" aria-label="View all boosts">
+            <Button variant="secondary" size="md">
+              View all boosts <ArrowRight className="size-4" />
+            </Button>
+          </Link>
         </div>
       </div>
     </section>

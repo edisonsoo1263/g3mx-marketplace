@@ -11,9 +11,7 @@ import {
 const LISTINGS_KEY = ["listings"] as const;
 
 /**
- * useListings — returns the full marketplace feed: Supabase-backed
- * user-published listings (newest first) merged with the static seed
- * catalog.
+ * Shared query + invalidation wiring for the marketplace feed.
  *
  * Backed by TanStack Query — multiple components calling useListings
  * share a single Supabase round-trip. Custom events still drive
@@ -31,10 +29,10 @@ const LISTINGS_KEY = ["listings"] as const;
  * the initial fetch runs after hydration just like the seed catalog
  * fallback in the original hook.
  */
-export function useListings(): BoostListing[] {
+function useListingsQuery() {
   const queryClient = useQueryClient();
 
-  const { data: userListings = [] } = useQuery({
+  const query = useQuery({
     queryKey: LISTINGS_KEY,
     queryFn: getPublishedListings,
     staleTime: 30_000,
@@ -52,7 +50,38 @@ export function useListings(): BoostListing[] {
     };
   }, [queryClient]);
 
+  return query;
+}
+
+/** Merge Supabase user listings (newest first) ahead of the static seed. */
+function mergeFeed(userListings: BoostListing[]): BoostListing[] {
   // User listings come first so the seller's just-published listing is
   // visible before any seed entries.
   return [...userListings, ...boostListings];
+}
+
+/**
+ * useListings — returns the full marketplace feed: Supabase-backed
+ * user-published listings (newest first) merged with the static seed
+ * catalog.
+ */
+export function useListings(): BoostListing[] {
+  const { data: userListings = [] } = useListingsQuery();
+  return mergeFeed(userListings);
+}
+
+export interface ListingsState {
+  listings: BoostListing[];
+  /** True only on the very first fetch (no cached data yet). */
+  isPending: boolean;
+}
+
+/**
+ * useListingsState — loading-aware variant for surfaces that must not
+ * flash an empty state before the first Supabase round-trip resolves
+ * (e.g. the home "Trending" shelf). Same shared cache as useListings.
+ */
+export function useListingsState(): ListingsState {
+  const { data: userListings = [], isPending } = useListingsQuery();
+  return { listings: mergeFeed(userListings), isPending };
 }
